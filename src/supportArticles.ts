@@ -20,6 +20,14 @@ export type ChangeArticle = {
 // These are the site's own versions, unrelated to Sky's release numbers.
 export const changeArticles: ChangeArticle[] = [
   {
+    id: 'patch-1-2', date: '2026-09-29', kind: 'patch', update: 1, revision: 2,
+    intro: 'rainwardIntro', heading: 'refinements',
+    sections: [
+      { title: 'audio', paragraphs: ['rainwardArrangement'] },
+      { title: 'support', paragraphs: ['reportReceipts'] },
+    ],
+  },
+  {
     id: 'patch-1-1', date: '2026-09-20', kind: 'patch', update: 1, revision: 1,
     intro: 'patchIntro', heading: 'refinements',
     sections: [

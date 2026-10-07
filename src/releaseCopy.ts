@@ -2,6 +2,9 @@ import type { Lang } from './i18n'
 
 const en = {
   greeting: 'Hello, travelers!',
+  rainwardIntro: "This patch gives the rainy wheatfield a fuller musical voice and makes report confirmations easier to find.",
+  rainwardArrangement: "Wheatfield with Crows now has a 24-bar cello-and-piano arrangement at 64 BPM, up from 56 BPM. A recurring cello theme, flowing piano accompaniment, and a contrasting middle section give the piece a clearer sense of movement while keeping its quiet mood.",
+  reportReceipts: "After a report reaches the server, Support shows “Report received” and saves a receipt in this browser. The reference and date remain available under Known Issues after closing or refreshing the page. Reports still need review before they are published; email and push notifications are not sent.",
   releaseIntro: 'There are new ways to find your bearings in the wheatfields. This update brings a searchable Controls Guide, a home for settings and support, and a quieter musical companion for the rain.',
   patchIntro: 'This patch brings familiar menu shortcuts back within reach and gives you more control over what you hear. Here is what has changed.',
   features: 'New features and improvements', refinements: 'Improvements', navigation: 'Menus and navigation', audio: 'Audio', guide: 'Controls Guide', support: 'Support',
@@ -18,6 +21,9 @@ export const RELEASE_COPY: Record<Lang, ReleaseCopy> = {
   en,
   zhCN: {
     greeting: '旅人们，你们好！',
+    rainwardIntro: "这次补丁让雨中的麦田拥有更丰富的配乐，也让问题反馈的确认信息更容易找到。",
+    rainwardArrangement: "《麦田群鸦》的大提琴与钢琴配乐扩展为 24 小节，速度从每分钟 56 拍提高到 64 拍。反复出现的大提琴主题、流动的钢琴伴奏和不同的中段旋律，让音乐更有起伏，同时保留安静的氛围。",
+    reportReceipts: "反馈到达服务器后，支持页面会显示“反馈已收到”，并在此浏览器中保存回执。关闭或刷新页面后，仍可在“已知问题”分页查看编号和日期。问题仍需核查后才会公布，目前不会发送邮件或推送通知。",
     releaseIntro: '在麦田里寻找方向，又多了几种方式。这次更新带来了可搜索的操作指南、集中的设置与支持页面，以及陪伴雨声的轻柔配乐。',
     patchIntro: '这次补丁把熟悉的菜单按钮放回了顺手的位置，也让你能更自由地调整声音。以下是具体变更。',
     features: '新增功能与改进', refinements: '功能调整', navigation: '菜单与导航', audio: '声音', guide: '操作指南', support: '支持',
@@ -31,6 +37,9 @@ export const RELEASE_COPY: Record<Lang, ReleaseCopy> = {
   },
   zhTW: {
     greeting: '旅人們，你們好！',
+    rainwardIntro: "這次修補讓雨中的麥田擁有更豐富的配樂，也讓問題回報的確認資訊更容易找到。",
+    rainwardArrangement: "《麥田群鴉》的大提琴與鋼琴配樂擴展為 24 小節，速度從每分鐘 56 拍提高到 64 拍。反覆出現的大提琴主題、流動的鋼琴伴奏和不同的中段旋律，讓音樂更有起伏，同時保留安靜的氛圍。",
+    reportReceipts: "回報到達伺服器後，支援頁面會顯示「回報已收到」，並在此瀏覽器中儲存回執。關閉或重新整理頁面後，仍可在「已知問題」分頁查看編號和日期。問題仍需核查後才會公布，目前不會寄送電子郵件或推播通知。",
     releaseIntro: '在麥田裡尋找方向，又多了幾種方式。這次更新帶來了可搜尋的操作指南、集中的設定與支援頁面，以及陪伴雨聲的輕柔配樂。',
     patchIntro: '這次修補把熟悉的選單按鈕放回了順手的位置，也讓你能更自由地調整聲音。以下是具體變更。',
     features: '新增功能與改進', refinements: '功能調整', navigation: '選單與導覽', audio: '聲音', guide: '操作指南', support: '支援',
@@ -44,6 +53,9 @@ export const RELEASE_COPY: Record<Lang, ReleaseCopy> = {
   },
   ja: {
     greeting: '旅人のみなさん、こんにちは！',
+    rainwardIntro: "今回のパッチでは、雨の麦畑の音楽をより豊かにし、不具合報告の受付情報を確認しやすくしました。",
+    rainwardArrangement: "「カラスのいる麦畑」のチェロとピアノの曲を24小節に広げ、テンポを56 BPMから64 BPMに上げました。繰り返すチェロの主題、流れるようなピアノ伴奏、変化のある中間部で、静かな雰囲気を保ちながら音楽に動きを加えています。",
+    reportReceipts: "報告がサーバーに届くと「報告を受け付けました」と表示され、このブラウザに受付情報が保存されます。ページを閉じたり再読み込みしたりしても、不具合一覧のタブで受付番号と日付を確認できます。公開には引き続き確認が必要です。メールやプッシュ通知は送信されません。",
     releaseIntro: '麦畑での案内がさらに充実しました。今回のアップデートでは、検索できる操作ガイド、設定やサポートの入口、そして雨に寄り添う穏やかな音楽が加わります。',
     patchIntro: '今回のパッチでは、おなじみのメニューボタンを元の場所に戻し、音量をより細かく調整できるようにしました。変更内容をご紹介します。',
     features: '新機能と改善', refinements: '改善', navigation: 'メニューと移動', audio: 'サウンド', guide: '操作ガイド', support: 'サポート',
@@ -57,6 +69,9 @@ export const RELEASE_COPY: Record<Lang, ReleaseCopy> = {
   },
   es: {
     greeting: '¡Hola, viajeros!',
+    rainwardIntro: "Este parche da más cuerpo a la música del trigal lluvioso y permite encontrar más fácilmente la confirmación de tus informes.",
+    rainwardArrangement: "Campo de trigo con cuervos tiene ahora un arreglo de 24 compases para violonchelo y piano a 64 BPM, frente a los 56 anteriores. Un tema recurrente de violonchelo, un acompañamiento fluido de piano y una sección central distinta dan más movimiento a la pieza sin perder su calma.",
+    reportReceipts: "Cuando el informe llega al servidor, Soporte muestra «Informe recibido» y guarda un comprobante en este navegador. La referencia y la fecha siguen disponibles en Problemas conocidos después de cerrar o recargar la página. Los informes se revisan antes de publicarse; no se envían correos ni notificaciones push.",
     releaseIntro: 'Ahora es más fácil orientarse en los trigales. Esta actualización trae una Guía de controles con búsqueda, un espacio para los ajustes y el soporte, y música tranquila para acompañar la lluvia.',
     patchIntro: 'Este parche devuelve los accesos habituales del menú a su sitio y te permite ajustar mejor lo que escuchas. Estos son los cambios.',
     features: 'Nuevas funciones y mejoras', refinements: 'Mejoras', navigation: 'Menús y navegación', audio: 'Sonido', guide: 'Guía de controles', support: 'Soporte',
@@ -70,6 +85,9 @@ export const RELEASE_COPY: Record<Lang, ReleaseCopy> = {
   },
   fr: {
     greeting: 'Bonjour, voyageurs !',
+    rainwardIntro: "Ce correctif enrichit la musique du champ de blé sous la pluie et rend les confirmations de signalement plus faciles à retrouver.",
+    rainwardArrangement: "Champ de blé aux corbeaux propose désormais un arrangement de 24 mesures pour violoncelle et piano, à 64 BPM au lieu de 56. Un thème récurrent au violoncelle, un accompagnement fluide au piano et une partie centrale contrastée donnent plus de mouvement au morceau tout en préservant son calme.",
+    reportReceipts: "Lorsque le signalement arrive au serveur, Assistance affiche « Signalement reçu » et enregistre un reçu dans ce navigateur. La référence et la date restent accessibles dans Problèmes connus après la fermeture ou le rechargement de la page. Les signalements sont vérifiés avant publication ; aucun e-mail ni notification push n’est envoyé.",
     releaseIntro: 'Il devient plus facile de trouver ses repères dans les champs de blé. Cette mise à jour propose un Guide des commandes avec recherche, un espace pour les paramètres et l’assistance, ainsi qu’une musique douce pour accompagner la pluie.',
     patchIntro: 'Ce correctif remet les raccourcis habituels du menu à leur place et vous permet de mieux régler ce que vous entendez. Voici les changements.',
     features: 'Nouvelles fonctionnalités et améliorations', refinements: 'Améliorations', navigation: 'Menus et navigation', audio: 'Son', guide: 'Guide des commandes', support: 'Assistance',
@@ -83,6 +101,9 @@ export const RELEASE_COPY: Record<Lang, ReleaseCopy> = {
   },
   de: {
     greeting: 'Hallo, Reisende!',
+    rainwardIntro: "Dieser Patch macht die Musik im verregneten Weizenfeld abwechslungsreicher und Bestätigungen für Meldungen leichter auffindbar.",
+    rainwardArrangement: "Weizenfeld mit Krähen hat jetzt ein 24-taktiges Arrangement für Cello und Klavier mit 64 statt 56 BPM. Ein wiederkehrendes Cellothema, fließende Klavierbegleitung und ein kontrastierender Mittelteil bringen mehr Bewegung in das Stück, ohne die ruhige Stimmung zu verlieren.",
+    reportReceipts: "Sobald die Meldung den Server erreicht hat, zeigt der Support „Meldung eingegangen“ und speichert eine Bestätigung in diesem Browser. Nummer und Datum bleiben unter Bekannte Probleme auch nach dem Schließen oder Neuladen sichtbar. Meldungen werden weiterhin vor der Veröffentlichung geprüft. Es gibt keine E-Mail oder Push-Benachrichtigung.",
     releaseIntro: 'In den Weizenfeldern findest du dich jetzt leichter zurecht. Dieses Update bringt eine durchsuchbare Steuerungsanleitung, einen gemeinsamen Einstieg für Einstellungen und Support sowie ruhige Musik zum Regen.',
     patchIntro: 'Dieser Patch bringt vertraute Menütasten an ihren Platz zurück und gibt dir mehr Kontrolle über den Klang. Das hat sich geändert.',
     features: 'Neue Funktionen und Verbesserungen', refinements: 'Verbesserungen', navigation: 'Menüs und Navigation', audio: 'Ton', guide: 'Steuerungsanleitung', support: 'Support',
@@ -96,6 +117,9 @@ export const RELEASE_COPY: Record<Lang, ReleaseCopy> = {
   },
   nl: {
     greeting: 'Hallo, reizigers!',
+    rainwardIntro: "Deze patch geeft de muziek van het regenachtige korenveld meer diepte en maakt ontvangstbewijzen van meldingen makkelijker terug te vinden.",
+    rainwardArrangement: "Korenveld met kraaien heeft nu een arrangement van 24 maten voor cello en piano op 64 BPM, in plaats van 56. Een terugkerend cellothema, vloeiende pianobegeleiding en een afwisselend middendeel geven het stuk meer beweging, met behoud van de rustige sfeer.",
+    reportReceipts: "Zodra de melding de server bereikt, toont Ondersteuning “Melding ontvangen” en bewaart een ontvangstbewijs in deze browser. Het nummer en de datum blijven bij Bekende problemen beschikbaar na sluiten of vernieuwen van de pagina. Meldingen worden nog steeds gecontroleerd voordat ze openbaar worden; je krijgt geen e-mail of pushmelding.",
     releaseIntro: 'Je weg vinden in de korenvelden wordt eenvoudiger. Deze update brengt een doorzoekbare Besturingsgids, een plek voor instellingen en ondersteuning, en rustige muziek bij de regen.',
     patchIntro: 'Deze patch zet vertrouwde menuknoppen terug op hun plek en geeft je meer controle over wat je hoort. Dit is er veranderd.',
     features: 'Nieuwe functies en verbeteringen', refinements: 'Verbeteringen', navigation: 'Menu’s en navigatie', audio: 'Geluid', guide: 'Besturingsgids', support: 'Ondersteuning',

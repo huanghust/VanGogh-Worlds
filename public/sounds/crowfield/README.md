@@ -1,7 +1,10 @@
 # Rainward — Map 3 music
 
-An original, 76.77-second arrangement in D minor at 56 BPM. Bowed cello carries
-the melody over sparse acoustic piano, with a quiet breath at the loop point.
+An original, 92.75-second arrangement in D minor at 64 BPM (revised September
+29, 2026, from 56 BPM). A recurring bowed-cello theme is supported by a piano
+bass pulse and flowing eighth-note arpeggios. A contrasting middle section adds
+upper piano answers before a varied return and a gentle final cadence. The
+24-bar score has phrase dynamics and a short natural breath at the loop point.
 The audio is rendered from real instrument recordings, not oscillators or
 synthetic instrument presets. Small tuning corrections preserve each recording's
 attack, bow texture, overtones and decay. No bowed fragment is stretched into a

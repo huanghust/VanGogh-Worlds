@@ -15,7 +15,8 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 RATE = 44100
-BEAT = 60 / 56
+BPM = 64
+BEAT = 60 / BPM
 # Note boundaries in Iowa's pianissimo bowed D-string chromatic scale.
 CELLO_REGIONS = {
     50: (1.86, 4.65), 52: (18.24, 20.74), 53: (25.45, 27.78),
@@ -26,17 +27,41 @@ PIANO_FREQ = {
     60: 262.1, 62: 294.1, 64: 330.7, 66: 370.8, 68: 416.5,
     70: 467.3, 72: 525.5, 74: 588.8, 76: 661.5, 78: 741.5, 80: 835.8,
 }
-# D minor: spacious piano voicings, a bowed melody, and room between phrases.
-# Each entry is (piano voicing, cello notes on beats 1 and 3); None is a rest.
-SCORE = [
-    ([50, 57, 65, 69], [57, 53]), ([58, 65, 69, 72], [53, 52]),
-    ([55, 62, 65, 69], [55, 53]), ([57, 64, 67, 71], [52, None]),
-    ([50, 57, 65, 69], [50, 53]), ([58, 65, 69, 72], [57, 58]),
-    ([55, 62, 65, 69], [55, 53]), ([57, 64, 67, 71], [52, None]),
-    ([50, 57, 65, 69], [57, 55]), ([58, 65, 69, 72], [53, None]),
-    ([55, 62, 65, 69], [55, 57]), ([57, 64, 67, 71], [52, 50]),
-    ([58, 65, 69, 72], [53, 52]), ([55, 62, 65, 69], [55, 53]),
-    ([57, 64, 67, 71], [52, None]), ([50, 57, 65, 69], [50, None]),
+# A 24-bar D-minor miniature: theme, contrasting middle, and a varied return.
+# Each bar has a piano voicing and an explicitly phrased cello line of
+# (beat, MIDI note, duration in beats). The cello uses actual recorded notes.
+THEME = [
+    ([50, 57, 62, 65, 69], [(0, 50, 1.4), (1.5, 53, .9), (2.5, 57, 1.4)]),
+    ([58, 62, 65, 69, 74], [(0, 58, 1.8), (2, 57, .9), (3, 53, .9)]),
+    ([53, 60, 65, 69, 72], [(0, 57, 1.4), (1.5, 55, .9), (2.5, 53, 1.4)]),
+    ([60, 64, 67, 72, 74], [(0, 52, 1.8), (2, 55, 1.7)]),
+    ([55, 62, 65, 69, 74], [(0, 55, .9), (1, 57, .9), (2, 58, 1.8)]),
+    ([53, 57, 62, 65, 69], [(0, 57, 1.4), (1.5, 53, .9), (2.5, 50, 1.4)]),
+    ([52, 58, 62, 65, 67], [(0, 55, 1.8), (2, 53, .9), (3, 52, .9)]),
+    ([57, 61, 64, 67, 73], [(0, 52, 2), (2.5, 57, .9)]),
+]
+MIDDLE = [
+    ([58, 62, 65, 69, 74], [(0, 58, 1.8), (2, 57, .9), (3, 55, .9)]),
+    ([57, 62, 65, 69, 74], [(0, 57, .9), (1, 53, .9), (2, 50, 1.8)]),
+    ([55, 62, 65, 70, 74], [(0, 55, 1.4), (1.5, 58, .9), (2.5, 57, 1.4)]),
+    ([60, 64, 67, 70, 76], [(0, 55, 1.8), (2, 52, 1.7)]),
+    ([53, 60, 64, 69, 72], [(0, 53, .9), (1, 55, .9), (2, 57, 1.8)]),
+    ([58, 62, 65, 69, 74], [(0, 58, 1.4), (1.5, 57, .9), (2.5, 53, 1.4)]),
+    ([52, 58, 62, 65, 67], [(0, 55, .9), (1, 53, .9), (2, 52, 1.8)]),
+    ([57, 61, 64, 67, 73], [(0, 52, 1.4), (1.5, 55, .9), (2.5, 57, 1.2)]),
+]
+RETURN = THEME[:6] + [
+    ([57, 61, 64, 67, 73], [(0, 52, 1.8), (2, 57, .9), (3, 53, .8)]),
+    ([50, 57, 62, 65, 69], [(0, 50, 2.3)]),
+]
+SCORE = THEME + MIDDLE + RETURN
+# Piano answers the cello in the middle and final sections. Rests keep the
+# upper line distinct from the continuous eighth-note accompaniment.
+ANSWERS = [
+    [(1, 77), (2.5, 76), (3.5, 74)], [(2, 72), (3, 69)],
+    [(1, 74), (2.5, 77), (3.5, 76)], [(2, 76), (3, 74)],
+    [(1, 77), (2.5, 79), (3.5, 81)], [(2, 77), (3, 74)],
+    [(1, 76), (2.5, 74)], [(2, 73), (3, 76)],
 ]
 
 
@@ -96,13 +121,14 @@ def main():
             midi: convert_to_wav(ROOT / f'public/sounds/piano/{midi}.m4a', work / f'piano-{midi}.wav')
             for midi in PIANO_FREQ
         }
-        duration = 1.2 + len(SCORE) * 4 * BEAT + 7
+        lead = .25
+        duration = lead + len(SCORE) * 4 * BEAT + 2.5
         mix = np.zeros((int(duration * RATE), 2))
 
-        def add(sample, start, gain, pan, max_duration):
+        def add(sample, start, gain, pan, max_duration, bowed=False):
             signal = sample[:int(max_duration * RATE)].copy()
             attack = min(int(.015 * RATE), len(signal))
-            release = min(int(.38 * RATE), len(signal) // 3)
+            release = min(int((.14 if bowed else .32) * RATE), len(signal) // 3)
             signal[:attack] *= np.linspace(0, 1, attack)
             signal[-release:] *= np.linspace(1, 0, release)
             offset = int(start * RATE)
@@ -110,15 +136,37 @@ def main():
             stereo = np.array([np.sqrt((1 - pan) / 2), np.sqrt((1 + pan) / 2)])
             mix[offset:offset + len(signal)] += signal[:, None] * stereo * gain
 
+        piano_notes = {}
+        def piano(midi):
+            if midi not in piano_notes:
+                recorded = min(pianos, key=lambda note: abs(note - midi))
+                piano_notes[midi] = tune(pianos[recorded], PIANO_FREQ[recorded], midi)
+            return piano_notes[midi]
+
         for bar, (chord, melody) in enumerate(SCORE):
-            start = 1.2 + bar * 4 * BEAT
-            for index, (beat, midi) in enumerate(zip([0, .045, 1.5, 2.5], chord)):
-                snap = midi if midi % 2 == 0 else midi + 1
-                sample = tune(pianos[snap], PIANO_FREQ[snap], midi)
-                add(sample, start + beat * BEAT, [.27, .19, .16, .13][index], .18, 4.7)
-            for index, midi in enumerate(melody):
-                if midi is not None:
-                    add(cellos[midi], start + index * 2 * BEAT + .045, .82 if index == 0 else .68, -.12, 2 * BEAT)
+            start = lead + bar * 4 * BEAT
+            # Slight phrase dynamics; deterministic so the render is repeatable.
+            phrase = [0.88, .94, 1, .91, .97, 1.03, .94, .85][bar % 8]
+            if 8 <= bar < 16:
+                phrase *= 1.08
+            final = bar == len(SCORE) - 1
+            # Left-hand pulse anchors the harmony while the right hand flows.
+            add(piano(chord[0]), start, .29 * phrase, -.2, 3.8)
+            add(piano(chord[1]), start + 2 * BEAT, .17 * phrase, -.15, 3.2)
+            pattern = [2, 3, 4, 3, 2, 4, 3, 1] if bar % 2 == 0 else [2, 4, 3, 4, 2, 3, 4, 3]
+            for index, tone in enumerate(pattern[:5] if final else pattern):
+                beat = index * .5
+                # Keep the last chord gentle; do not restart a new phrase.
+                weight = (1 if index % 2 == 0 else .78) * (.72 if final else 1)
+                add(piano(chord[tone]), start + beat * BEAT + .012, .18 * weight * phrase, .18, 3.1)
+            for index, (beat, midi, length) in enumerate(melody):
+                gain = (.96 if index == 0 else .84) * phrase
+                add(cellos[midi], start + beat * BEAT + .025, gain, -.08, length * BEAT, bowed=True)
+            if 8 <= bar < 23:
+                for beat, midi in ANSWERS[bar % 8]:
+                    add(piano(midi), start + beat * BEAT + .025, .16 * phrase, .28, 2.5)
+            if final:
+                add(piano(74), start + .04, .12, .25, 5)
         # Leave a natural breath at the loop boundary; both ends are silent.
         peak = float(abs(mix).max())
         if peak > .72:
@@ -130,7 +178,7 @@ def main():
             f.setframerate(RATE)
             f.writeframes((mix * 32767).astype('<i2').tobytes())
         subprocess.run(['afconvert', str(wav), str(output / 'rainward.m4a'), '-f', 'm4af', '-d', 'aac', '-b', '160000'], check=True)
-        print(f'Rendered {duration:.2f}s, peak {abs(mix).max():.3f}, RMS {np.sqrt(np.mean(mix ** 2)):.4f}')
+        print(f'Rendered {BPM} BPM, {len(SCORE)} bars, {duration:.2f}s, peak {abs(mix).max():.3f}, RMS {np.sqrt(np.mean(mix ** 2)):.4f}')
 
 
 if __name__ == '__main__':

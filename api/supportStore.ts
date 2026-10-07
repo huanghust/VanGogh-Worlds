@@ -64,11 +64,11 @@ export class SupportStore {
       const fingerprint = createHash('sha256').update([input.map, input.title, input.description, input.steps, input.expected]
         .map((text) => text.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim()).join('\n')).digest('hex')
       const existing = store.reports.find((report) => report.fingerprint === fingerprint)
-      if (existing) return { id: existing.id, duplicate: true }
+      if (existing) return { id: existing.id, receivedAt: existing.createdAt, duplicate: true }
       if (store.reports.length >= 5000) throw new Error('Support inbox is full')
       const report = { ...input, id: randomUUID(), fingerprint, createdAt: new Date().toISOString(), status: 'pending' as const }
       store.reports.push(report)
-      return { id: report.id, duplicate: false }
+      return { id: report.id, receivedAt: report.createdAt, duplicate: false }
     })
   }
 

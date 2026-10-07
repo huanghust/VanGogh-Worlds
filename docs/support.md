@@ -52,6 +52,28 @@ listing or an automatic reviewer. To review with Codex later, ask it to inspect
 this inbox, reproduce the reports, and use the commands above for confirmed ones.
 No scheduled background review has been configured.
 
+## Delivery confirmation
+
+A successful submission returns the report ID and the server's original
+`receivedAt` timestamp only after the store write completes. Duplicate reports
+return the same receipt, including when the original has already been reviewed.
+The UI focuses the confirmation heading and stores only the ID/date in this
+browser under `wheatfield-report-receipt`. The latest receipt appears above the
+Known Issues list after reopening or refreshing Support. It proves historical
+receipt, not the report's current review status or a promise of publication.
+If browser storage is disabled, the confirmation explicitly asks the visitor to
+keep the reference number. This cannot recover receipts from older submissions.
+
+There are no owner email/push notifications or a public administrator inbox.
+Use `npm run support:review -- list` on the **published server**, with the same
+`SUPPORT_DATA_DIR` as that server. A local Mac inbox is a different store.
+Incoming reports do not automatically appear in Known Issues; only approved
+summaries do. Random keyboard mash is rejected rather than stored.
+
+For transport/UI checks, use a temporary `SUPPORT_DATA_DIR` locally. A live
+check must be clearly labeled as a delivery test and must not be published.
+
+
 ## Release articles
 
 The newest-first `changeArticles` list is in `src/supportArticles.ts`. Article
@@ -65,7 +87,8 @@ one increasing revision counter within that update (Patch 1.1, Hotfix 1.2),
 resetting when the next Update starts at 2.0. Dates and type labels are localized;
 English uses abbreviated months and ordinal days. Keep the actual release date
 in the data, not the visitor's current date. The initial notes are Update 1.0,
-followed by Patch 1.1 for the menu, audio controls, and article refinements.
+followed by Patch 1.1 for the menu, audio controls, and article refinements,
+and Patch 1.2 for the fuller Map 3 arrangement and saved report receipts.
 Only add notes for completed changes. Do not publish an example hotfix as history.
 
 Known Issues opens reviewed articles with their status. Back and Escape return

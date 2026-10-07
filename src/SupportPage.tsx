@@ -4,6 +4,7 @@ import * as Tabs from '@radix-ui/react-tabs'
 import { ChevronRight } from 'lucide-react'
 import { changeArticles, releaseTitle } from './supportArticles'
 import { RELEASE_COPY } from './releaseCopy'
+import { dismissReportReceipt, readReportReceipt, saveReportReceipt, type ReportReceipt } from './reportReceipt'
 import { languageLocales } from './guideSearch'
 import type { Lang, LangKey } from './i18n'
 import { SUPPORT_COPY, type SupportCopy } from './supportCopy'
@@ -20,16 +21,27 @@ export function SupportContent({ lang, t, onBack }: { lang: Lang; t: (key: LangK
   const articleCopy = { ...copy, ...RELEASE_COPY[lang] }
   const [tab, setTab] = useState('known')
   const [reporting, setReporting] = useState(false)
+  const [receipt, setReceipt] = useState<ReportReceipt | null>(readReportReceipt)
+  const [receiptSaved, setReceiptSaved] = useState(true)
   const [article, setArticle] = useState<SelectedArticle | null>(null)
   const articleButtons = useRef(new Map<string, HTMLButtonElement>())
   const listPanel = useRef<HTMLDivElement>(null)
   const listScroll = useRef(0)
   const heading = useRef<HTMLHeadingElement>(null)
   const reportButton = useRef<HTMLButtonElement>(null)
+  const confirmation = useRef<HTMLHeadingElement>(null)
   const [draft, setDraft] = useState<Omit<IssueReportInput, 'language'>>({ map: 'all', title: '', description: '', steps: '', expected: '', device: '' })
   const [formError, setFormError] = useState<keyof SupportCopy | null>(null)
   const issues = trpc.support.list.useQuery(undefined, { refetchOnWindowFocus: true, staleTime: 30_000, retry: 1 })
-  const report = trpc.support.report.useMutation()
+  const report = trpc.support.report.useMutation({
+    // Mutation-level callbacks still save the receipt if the visitor closes
+    // Support while the server is finishing the request.
+    onSuccess(result) {
+      const received = { id: result.id, receivedAt: result.receivedAt }
+      setReceipt(received)
+      setReceiptSaved(saveReportReceipt(received))
+    },
+  })
   const date = (value: string) => new Intl.DateTimeFormat(languageLocales[lang], { dateStyle: 'medium' }).format(new Date(value))
 
   const change = article?.type === 'change' ? changeArticles.find((item) => item.id === article.id) : undefined
@@ -75,6 +87,9 @@ export function SupportContent({ lang, t, onBack }: { lang: Lang; t: (key: LangK
   }
 
   useEffect(() => { heading.current?.focus() }, [reporting, article])
+  useEffect(() => {
+    if (report.isSuccess) confirmation.current?.focus()
+  }, [report.isSuccess])
   // Handle the deepest page first, including Esc while editing the report form.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -99,9 +114,11 @@ export function SupportContent({ lang, t, onBack }: { lang: Lang; t: (key: LangK
     </header>
     {reporting ? <div className="min-h-0 w-full max-w-3xl flex-1 touch-pan-y overflow-y-auto overscroll-y-contain px-5 pb-[max(2rem,env(safe-area-inset-bottom))] sm:px-8">
       {report.isSuccess ? <section className={`${card} space-y-4`} role="status">
-        <h3 className="text-xl">{copy.thanks}</h3>
+        <h3 ref={confirmation} tabIndex={-1} className="text-xl outline-none">{copy.received}</h3>
+        <p className="text-sm leading-7 text-[#e8d9ae]/85">{copy.thanks}</p>
         <p className="text-sm leading-7 text-[#e8d9ae]/85">{report.data.duplicate ? copy.duplicate : copy.reviewNotice}</p>
-        <p className="break-all text-xs text-[#e8d9ae]/70">{copy.reference}: {report.data.id}</p>
+        <p className="text-xs leading-5 text-[#e8d9ae]/70"><span className="block">{copy.reference}</span><span className="break-all font-mono">{report.data.id}</span></p>
+        <p className="text-xs leading-6 text-[#e8d9ae]/75">{receiptSaved ? copy.receiptSaved : copy.receiptNotSaved}</p>
         <button type="button" className={button} onClick={closeForm}>{copy.done}</button>
       </section> : <form onSubmit={submit} className={`${card} space-y-5`}>
         <p className="text-sm leading-6 text-[#e8d9ae]/75">{copy.privacy}</p>
@@ -150,6 +167,13 @@ export function SupportContent({ lang, t, onBack }: { lang: Lang; t: (key: LangK
         <span aria-hidden="true" className={`pointer-events-none absolute bottom-0 left-0 h-0.5 w-1/2 rounded-full bg-[#f5e6bd] transition-transform duration-200 motion-reduce:transition-none ${tab === 'changes' ? 'translate-x-full' : ''}`} />
       </Tabs.List>
       <Tabs.Content ref={tab === 'known' ? listPanel : undefined} value="known" className="min-h-0 flex-1 touch-pan-y space-y-3 overflow-y-auto overscroll-y-contain pb-[max(2rem,env(safe-area-inset-bottom))] pt-5 focus-visible:outline-none">
+        {receipt && <section className={`${card} space-y-2 border-[#f5e6bd]/35`} aria-label={copy.lastReceipt}>
+          <h3 className="text-base">{copy.lastReceipt}</h3>
+          <p className="text-sm leading-6 text-[#e8d9ae]/85">{copy.received} · <time dateTime={receipt.receivedAt}>{date(receipt.receivedAt)}</time></p>
+          <p className="text-xs leading-5 text-[#e8d9ae]/70"><span className="block">{copy.reference}</span><span className="break-all font-mono">{receipt.id}</span></p>
+          <p className="text-xs leading-6 text-[#e8d9ae]/75">{copy.receiptHint}</p>
+          <button type="button" className={button} onClick={() => { dismissReportReceipt(); setReceipt(null) }}>{copy.dismissReceipt}</button>
+        </section>}
         {issues.isPending ? <p role="status" className={card}>{copy.loading}</p>
           : issues.isError ? <div className={`${card} space-y-3`} role="alert"><p>{copy.loadError}</p><button className={button} onClick={() => void issues.refetch()}>{copy.retry}</button></div>
           : issues.data.issues.length === 0 ? <p className={`${card} text-sm leading-7 text-[#e8d9ae]/85`}>{copy.empty}</p>
