@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { groundHeight } from './terrain'
+import { CUP_Y } from './nestSpec'
 import type { MapId } from './maps'
 import type { HeldDirection } from '../controls/heldDirection'
 
@@ -79,7 +80,7 @@ export function PlayerControls({
     camera.rotation.order = 'YXZ'
     // nest: spawn on the straw floor, facing the crystal
     if (map === 'nest') {
-      camera.position.set(0, DEFAULT_H + 1.15, 5)
+      camera.position.set(0, DEFAULT_H + (CUP_Y - 0.15), 4.8)
     } else {
       camera.position.set(0, DEFAULT_H, 10)
     }
@@ -95,14 +96,18 @@ export function PlayerControls({
     }
   }, [camera, heightRef, map])
 
-  // "join a friend" teleport: back to the spawn point, facing the field
+  // "join a friend" teleport: back to the spawn point, facing the field (or crystal in the nest)
   useEffect(() => {
     if (!spawnTick) return
-    camera.position.set(0, DEFAULT_H, 10)
+    if (map === 'nest') {
+      camera.position.set(0, DEFAULT_H + (CUP_Y - 0.15), 4.5)
+    } else {
+      camera.position.set(0, DEFAULT_H, 10)
+    }
     heightRef.current = DEFAULT_H
     yaw.current = 0
     pitch.current = 0
-  }, [spawnTick, camera, heightRef])
+  }, [spawnTick, camera, heightRef, map])
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {

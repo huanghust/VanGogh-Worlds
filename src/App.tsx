@@ -33,7 +33,12 @@ import { PlayerControls, DEFAULT_H } from './scene/PlayerControls'
 import { RemoteBirds } from './scene/RemoteBirds'
 import { LeadFollower } from './scene/LeadFollower'
 import { PerchController } from './scene/PerchController'
-import type { PerchPoint } from './scene/perch'
+import {
+  PERCH_ICON_OFFSET_Y,
+  PERCH_ICON_SIZE,
+  type PerchMarker,
+  type PerchPoint,
+} from './scene/perch'
 import { FriendsPage, PerchBirdIcon } from './FriendsPage'
 import { InstructionsPage } from './InstructionsPage'
 import { SettingsPage } from './SettingsPage'
@@ -109,26 +114,63 @@ function PresenceHeartbeat({
   return null
 }
 
-// floating perch icons above nearby posts — they appear only when a perchable
-// spot is close AND in view; re-reads the shared ref at ~8Hz
-function PerchMarkers({ markersRef }: { markersRef: React.MutableRefObject<{ x: number; y: number; key: number }[]> }) {
+// clickable floating perch icons above nearby posts — appear only when a
+// perchable spot in a painting is close AND in view; re-reads the shared ref
+// smoothly while markers exist (0 re-renders when none are on screen)
+function PerchMarkers({
+  markersRef,
+  label,
+  onPick,
+}: {
+  markersRef: React.MutableRefObject<PerchMarker[]>
+  label: string
+  onPick: (p: PerchPoint) => void
+}) {
   const [, force] = useState(0)
+  const hadMarkers = useRef(false)
   useEffect(() => {
-    const i = window.setInterval(() => force((n) => n + 1), 125)
+    const i = window.setInterval(() => {
+      const has = markersRef.current.length > 0
+      if (has || hadMarkers.current) {
+        hadMarkers.current = has
+        force((n) => n + 1)
+      }
+    }, 40)
     return () => window.clearInterval(i)
-  }, [])
+  }, [markersRef])
   return (
     <>
       {markersRef.current.map((m) => (
-        <div
+        <button
           key={m.key}
-          className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full"
-          style={{ left: m.x, top: m.y - 8, filter: 'drop-shadow(0 1px 4px rgba(10,15,40,0.6))' }}
+          type="button"
+          data-ui
+          aria-label={label}
+          title={label}
+          onPointerDown={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation()
+            onPick(m.point)
+          }}
+          className="absolute z-20 -translate-x-1/2 -translate-y-full cursor-pointer touch-manipulation focus-visible:outline-none"
+          style={{
+            left: m.x,
+            top: m.y - PERCH_ICON_OFFSET_Y,
+            filter: 'drop-shadow(0 1px 4px rgba(10,15,40,0.6))',
+          }}
         >
-          <div className="flex h-8 w-8 items-center justify-center rounded-full border border-[#f5e6bd]/45 bg-[#0d1530]/55 text-[#f5e6bd]">
-            <PerchBirdIcon size={18} />
-          </div>
-        </div>
+          <span
+            className={`flex items-center justify-center rounded-full border transition-all ${
+              m.hovered
+                ? 'scale-110 border-[#f5e6bd] bg-[#f5e6bd]/25 text-[#f5e6bd] shadow-[0_0_12px_rgba(245,230,189,0.45)]'
+                : 'border-[#f5e6bd]/55 bg-[#0d1530]/60 text-[#f5e6bd] hover:scale-110 hover:border-[#f5e6bd] hover:bg-[#f5e6bd]/25 hover:shadow-[0_0_12px_rgba(245,230,189,0.45)]'
+            }`}
+            style={{ width: PERCH_ICON_SIZE, height: PERCH_ICON_SIZE }}
+          >
+            <PerchBirdIcon size={19} />
+          </span>
+        </button>
       ))}
     </>
   )
@@ -206,7 +248,34 @@ function LanguagePage({
   )
 }
 
-// dedicated maps page — the paintings we have walkable maps for, early to late
+function BirdhouseIcon({ size = 21 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {/* hanging loop */}
+      <path d="M12 4.4V2.8" />
+      {/* pitched roof */}
+      <path d="M3.5 11.2 12 4.4l8.5 6.8" />
+      {/* cozy tapered birdhouse walls & base */}
+      <path d="M6.4 9.6 7.3 19.5h9.4l.9-9.9" />
+      <path d="M5.4 19.5h13.2" />
+      {/* round bird doorway & tiny perch peg */}
+      <circle cx="12" cy="13.1" r="2.1" />
+      <path d="M10.5 16.8h3" />
+    </svg>
+  )
+}
+
+// dedicated maps page — the paintings we have walkable maps for, plus a birdhouse shortcut home to the Nest
 function MapsPage({
   t,
   map,
@@ -226,6 +295,9 @@ function MapsPage({
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
+  const paintingMaps = MAPS.filter((m) => m.id !== 'nest')
+  const inNest = map === 'nest'
+
   return (
     <div className="absolute inset-0 z-50 flex flex-col items-center bg-[#0d1530]/95 backdrop-blur-sm">
       <button
@@ -235,10 +307,26 @@ function MapsPage({
       >
         ‹
       </button>
+      <button
+        onClick={() => {
+          onPick('nest')
+          onClose()
+        }}
+        aria-label={t('mapNest')}
+        aria-pressed={inNest}
+        title={t('mapNest')}
+        className={`absolute right-5 top-5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full border transition-all ${
+          inNest
+            ? 'border-[#f5e6bd] bg-[#f5e6bd]/20 text-[#f5e6bd] shadow-[0_0_14px_rgba(245,230,189,0.35)]'
+            : 'border-[#f5e6bd]/40 bg-black/20 text-[#f5e6bd]/85 hover:border-[#f5e6bd] hover:bg-[#f5e6bd]/10 hover:text-[#f5e6bd]'
+        }`}
+      >
+        <BirdhouseIcon size={21} />
+      </button>
       <div className="mb-2 mt-20 text-3xl">🖼️</div>
       <h2 className="mb-6 px-4 text-center text-xl tracking-[0.25em] text-[#f5e6bd]">{t('mapsPageTitle')}</h2>
       <div className="w-full max-w-md flex-1 overflow-y-auto px-6 pb-20">
-        {MAPS.map((m) => (
+        {paintingMaps.map((m) => (
           <button
             key={m.id}
             onClick={() => {
@@ -567,7 +655,7 @@ export default function App() {
       return next
     })
   }, [])
-  const perchMarkersRef = useRef<{ x: number; y: number; key: number }[]>([]) // floating perch icons
+  const perchMarkersRef = useRef<PerchMarker[]>([]) // floating perch icons
   // lifted presence bookkeeping: latest poll (bird picking) + per-player
   // heartbeat freshness (LeadFollower's ghost-guide detector)
   const remotePlayersRef = useRef<RemotePlayer[]>([])
@@ -576,7 +664,7 @@ export default function App() {
   const [langPageOpen, setLangPageOpen] = useState(() => new URLSearchParams(window.location.search).has('langtest'))
   const [howToOpen, setHowToOpen] = useState(false)
   const [audioMix, setAudioMix] = useState(() => audio.getMix())
-  const [mapsPageOpen, setMapsPageOpen] = useState(false)
+  const [mapsPageOpen, setMapsPageOpen] = useState(() => new URLSearchParams(window.location.search).has('maps'))
   const [friendsPageOpen, setFriendsPageOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   // ---- the nest: crystal, home menu, and what you've gathered ----
@@ -1397,7 +1485,7 @@ export default function App() {
           <PerchController
             perch={perch}
             map={map}
-            paused={paused || chatOpen}
+            paused={!started || paused || chatOpen || decorMode}
             presenceRef={presenceRef}
             heightRef={heightRef}
             perchedRef={perchedRef}
@@ -1433,8 +1521,17 @@ export default function App() {
           </button>
         )}
 
-        {/* floating perch icons above nearby posts */}
-        {started && !paused && !perched && <PerchMarkers markersRef={perchMarkersRef} />}
+        {/* clickable floating perch icons above nearby posts in paintings */}
+        {started && !paused && !chatOpen && !perch && !perched && (
+          <PerchMarkers
+            markersRef={perchMarkersRef}
+            label={t('perchBtn')}
+            onPick={(p) => {
+              setPerch(p)
+              showToast(t('toastPerched'))
+            }}
+          />
+        )}
 
         {/* the crystal's twig icon — appears only when your bird stands by it */}
         {map === 'nest' && started && !paused && !chatOpen && crystalNear && !nestMenuOpen && (

@@ -3,25 +3,30 @@ import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import { groundHeight } from './terrain'
 import { MIN_H, MAX_H } from './PlayerControls'
-import { perchPoints, type PerchPoint } from './perch'
+import {
+  findHitPerchMarker,
+  PERCH_ICON_OFFSET_Y,
+  PERCH_ICON_SIZE,
+  perchPoints,
+  type PerchMarker,
+  type PerchPoint,
+} from './perch'
 import type { MapId } from './maps'
 import type { PresenceState } from './presence'
 
-// perching: click a fence post or shrub crown and your bird glides down and
-// settles on it — wings folded, free to look around, movement keys (or the
-// perch button) take off again. While settled, the position reported to other
-// players is the perch itself (their bird sits ON the post), not the camera.
+// perching: fly close to a fence post, shrub crown, or boulder and click its
+// floating perch icon to glide down and settle on it — wings folded, free to
+// look around, movement keys (or the takeoff button) take off again. Clicking
+// the fences/shrubs/boulders directly never perches.
 //
-// picking works like bird picking: a window-level capture click, because the
-// wheat stopPropagation()s canvas clicks. A click is a perch attempt when a
-// perch point lies close to the click ray; birds within 40px win the click.
+// In unlocked / touch mode, the floating icon <button> handles clicks directly.
+// In pointer-lock mode (no free cursor), clicking checks ONLY whether the
+// center crosshair is directly over a visible floating perch icon.
 const SNAP_DIST = 40
 const SETTLE_DIST = 0.4
-const MARKER_RANGE = 4.5 // icons appear only at the wall itself — 2.2 left dead gaps between boulders
+const MARKER_RANGE = 5.5 // icons appear only near the perimeter wall
 const MARKER_MARGIN = 40 // px from screen edge before the icon hides
-const PICK_RAY_DIST = 4.2 // boulder/hedge crests are wide domes — aiming at the rock face must still find the crest
-const PICK_MAX_RANGE = 45 // can't perch on something on the far side of the field
-const PICK_PX_FALLBACK = 110 // pointer-locked: nearest perch within this many px of the crosshair
+const MARKER_TOP_MARGIN = PERCH_ICON_SIZE + PERCH_ICON_OFFSET_Y + 8
 
 export function PerchController({
   perch,
@@ -47,7 +52,7 @@ export function PerchController({
   ledRef: React.MutableRefObject<boolean> // no perching while holding hands
   joystick: React.MutableRefObject<{ x: number; y: number }>
   birdRefs: React.MutableRefObject<Map<string, THREE.Group>>
-  markersRef: React.MutableRefObject<{ x: number; y: number; key: number }[]> // floating perch icons (screen px)
+  markersRef: React.MutableRefObject<PerchMarker[]> // floating perch icons (screen px)
   onPerch: (p: PerchPoint) => void
   onSettled: (settled: boolean) => void
   onTakeoff: () => void
@@ -56,107 +61,64 @@ export function PerchController({
   const pts = useMemo(() => perchPoints(map), [map])
   const settledRef = useRef(false)
   const tmp = useRef({ v: new THREE.Vector3(), e: new THREE.Euler() })
-  const markerClock = useRef(0)
 
-  // click-to-perch picking
+  // pointer-lock icon click: ONLY triggers when the center crosshair is aimed
+  // directly at a visible floating perch icon (never on fences/shrubs/boulders).
+  // Unlocked / touch clicks are handled directly by the <button> in PerchMarkers.
   useEffect(() => {
-    const raycaster = new THREE.Raycaster()
-    let downX = 0
-    let downY = 0
-    const onDown = (e: PointerEvent) => {
-      downX = e.clientX
-      downY = e.clientY
-    }
     const onClick = (e: MouseEvent) => {
       if ((e.target as HTMLElement | null)?.closest?.('[data-ui]')) return
-      if (paused || ledRef.current) return
-      const locked = !!document.pointerLockElement
-      if (!locked && Math.hypot(e.clientX - downX, e.clientY - downY) > 8) return // drag release
-      const ndc = locked
-        ? new THREE.Vector2(0, 0)
-        : new THREE.Vector2((e.clientX / size.width) * 2 - 1, -(e.clientY / size.height) * 2 + 1)
-      raycaster.setFromCamera(ndc, camera)
+      if (paused || ledRef.current || perch) return
+      if (!document.pointerLockElement) return
 
-      // birds win the click — a perched attempt near a friend opens their menu instead
+      const cx = size.width / 2
+      const cy = size.height / 2
+
+      // birds win the click — tapping a friend perched nearby opens their menu instead
       const v = tmp.current.v
       for (const g of birdRefs.current.values()) {
         g.getWorldPosition(v).project(camera)
         if (v.z > 1) continue
         const px = (v.x * 0.5 + 0.5) * size.width
         const py = (-v.y * 0.5 + 0.5) * size.height
-        const cx = locked ? size.width / 2 : e.clientX
-        const cy = locked ? size.height / 2 : e.clientY
         if (Math.hypot(px - cx, py - cy) < 40) return
       }
 
-      // nearest perch point to the click ray, in front of us and in range
-      let best: PerchPoint | null = null
-      let bestD = PICK_RAY_DIST
-      for (const p of pts) {
-        v.set(p.x, p.y, p.z)
-        if (v.clone().sub(camera.position).dot(raycaster.ray.direction) < 0) continue // behind us
-        if (camera.position.distanceTo(v) > PICK_MAX_RANGE) continue
-        const d = raycaster.ray.distanceToPoint(v)
-        if (d < bestD) {
-          bestD = d
-          best = p
-        }
-      }
-      // pointer-locked forgiveness (same as bird picking): if no crest lay
-      // near the crosshair ray, take the nearest crest within a few pixels —
-      // a rounded rock face can eat the ray long before it nears the top
-      if (!best && locked) {
-        let bestPx = PICK_PX_FALLBACK
-        for (const p of pts) {
-          v.set(p.x, p.y, p.z)
-          if (camera.position.distanceTo(v) > PICK_MAX_RANGE) continue
-          v.project(camera)
-          if (v.z > 1) continue
-          const px = (v.x * 0.5 + 0.5) * size.width
-          const py = (-v.y * 0.5 + 0.5) * size.height
-          const d = Math.hypot(px - size.width / 2, py - size.height / 2)
-          if (d < bestPx) {
-            bestPx = d
-            best = p
-          }
-        }
-      }
-      if (best) {
-        onPerch(best)
-        e.stopPropagation() // landing is not a wheat gust
+      const hit = findHitPerchMarker(markersRef.current, cx, cy)
+      if (hit) {
+        onPerch(hit.point)
+        e.stopPropagation() // clicking the perch icon is not a wheat gust
       }
     }
-    window.addEventListener('pointerdown', onDown, true)
     window.addEventListener('click', onClick, true)
     return () => {
-      window.removeEventListener('pointerdown', onDown, true)
       window.removeEventListener('click', onClick, true)
     }
-  }, [camera, size, pts, paused, ledRef, birdRefs, onPerch])
+  }, [camera, size, paused, ledRef, perch, birdRefs, markersRef, onPerch])
 
   useFrame((state, delta) => {
     // floating perch icons: nearby posts that are actually on screen right now
-    markerClock.current += delta
-    if (markerClock.current > 0.12) {
-      markerClock.current = 0
-      const out = markersRef.current
-      out.length = 0
-      if (!perch && !paused && !ledRef.current) {
-        const cam = state.camera
-        const { v } = tmp.current
-        for (let i = 0; i < pts.length; i++) {
-          const p = pts[i]
-          const dx = p.x - cam.position.x
-          const dz = p.z - cam.position.z
-          if (dx * dx + dz * dz > MARKER_RANGE * MARKER_RANGE) continue
-          v.set(p.x, p.y + 0.75, p.z).project(cam)
-          if (v.z > 1) continue // behind
-          const sx = (v.x * 0.5 + 0.5) * size.width
-          const sy = (-v.y * 0.5 + 0.5) * size.height
-          if (sx < MARKER_MARGIN || sx > size.width - MARKER_MARGIN) continue
-          if (sy < MARKER_MARGIN || sy > size.height - MARKER_MARGIN) continue
-          out.push({ x: sx, y: sy, key: i })
-        }
+    const out = markersRef.current
+    out.length = 0
+    if (!perch && !paused && !ledRef.current && pts.length > 0) {
+      const cam = state.camera
+      const { v } = tmp.current
+      for (let i = 0; i < pts.length; i++) {
+        const p = pts[i]
+        const dx = p.x - cam.position.x
+        const dz = p.z - cam.position.z
+        if (dx * dx + dz * dz > MARKER_RANGE * MARKER_RANGE) continue
+        v.set(p.x, p.y + 0.75, p.z).project(cam)
+        if (v.z > 1) continue // behind
+        const sx = (v.x * 0.5 + 0.5) * size.width
+        const sy = (-v.y * 0.5 + 0.5) * size.height
+        if (sx < MARKER_MARGIN || sx > size.width - MARKER_MARGIN) continue
+        if (sy < MARKER_TOP_MARGIN || sy > size.height - MARKER_MARGIN) continue
+        out.push({ x: sx, y: sy, key: i, point: p, hovered: false })
+      }
+      if (document.pointerLockElement && out.length > 0) {
+        const hit = findHitPerchMarker(out, size.width / 2, size.height / 2)
+        if (hit) hit.hovered = true
       }
     }
     if (!perch) {
