@@ -1,5 +1,6 @@
 // JS port of the ground shader's height function — MUST stay in sync with Ground.tsx
 import type { MapId } from './maps'
+import { bowlHeight } from './nestSpec'
 
 const fract = (v: number) => v - Math.floor(v)
 
@@ -27,6 +28,7 @@ function noise2(x: number, y: number): number {
 }
 
 export function groundHeight(x: number, z: number, map: MapId = 'wheatfield'): number {
+  if (map === 'nest') return bowlHeight(x, z)
   if (map === 'auvers') {
     // Green Wheat Fields, Auvers: real rolling hills across the whole field,
     // only slightly softened near the spawn point

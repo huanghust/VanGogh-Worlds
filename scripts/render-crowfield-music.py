@@ -65,6 +65,15 @@ ANSWERS = [
 ]
 
 
+# Bowed notes breathe: each note holds at full gain through its written length,
+# then releases with a slow bow-lift decay — long enough to ring over the gap and
+# overlap the next note slightly (legato), instead of chopping at the bar line.
+BOW_TAIL = 1.8  # seconds of release tail past the notated note end
+
+# The piano sits slightly forward in the mix, beneath the cello lead.
+PIANO_LIFT = 1.2
+
+
 def read_wav(path):
     with wave.open(str(path)) as f:
         assert f.getframerate() == RATE and f.getsampwidth() == 2
@@ -126,11 +135,24 @@ def main():
         mix = np.zeros((int(duration * RATE), 2))
 
         def add(sample, start, gain, pan, max_duration, bowed=False):
-            signal = sample[:int(max_duration * RATE)].copy()
+            body_len = int(max_duration * RATE)
+            if bowed:
+                # keep the natural recording through the note's end, then let it
+                # decay like a lifted bow — no hard chop at the notated length
+                signal = sample[:min(len(sample), body_len + int(BOW_TAIL * RATE))].copy()
+            else:
+                signal = sample[:body_len].copy()
             attack = min(int(.015 * RATE), len(signal))
-            release = min(int((.14 if bowed else .32) * RATE), len(signal) // 3)
             signal[:attack] *= np.linspace(0, 1, attack)
-            signal[-release:] *= np.linspace(1, 0, release)
+            if bowed and len(signal) > body_len:
+                tail_t = np.arange(len(signal) - body_len) / RATE
+                decay = np.exp(-2.6 * tail_t / BOW_TAIL)  # slow bow lift — ~7% left at tail end
+                click_free = min(int(.15 * RATE), len(decay))
+                decay[-click_free:] *= np.linspace(1, 0, click_free) ** 2
+                signal[body_len:] *= decay
+            else:
+                release = min(int((.14 if bowed else .32) * RATE), len(signal) // 3)
+                signal[-release:] *= np.linspace(1, 0, release)
             offset = int(start * RATE)
             signal = signal[:len(mix) - offset]
             stereo = np.array([np.sqrt((1 - pan) / 2), np.sqrt((1 + pan) / 2)])
@@ -151,22 +173,22 @@ def main():
                 phrase *= 1.08
             final = bar == len(SCORE) - 1
             # Left-hand pulse anchors the harmony while the right hand flows.
-            add(piano(chord[0]), start, .29 * phrase, -.2, 3.8)
-            add(piano(chord[1]), start + 2 * BEAT, .17 * phrase, -.15, 3.2)
+            add(piano(chord[0]), start, .29 * PIANO_LIFT * phrase, -.2, 3.8)
+            add(piano(chord[1]), start + 2 * BEAT, .17 * PIANO_LIFT * phrase, -.15, 3.2)
             pattern = [2, 3, 4, 3, 2, 4, 3, 1] if bar % 2 == 0 else [2, 4, 3, 4, 2, 3, 4, 3]
             for index, tone in enumerate(pattern[:5] if final else pattern):
                 beat = index * .5
                 # Keep the last chord gentle; do not restart a new phrase.
                 weight = (1 if index % 2 == 0 else .78) * (.72 if final else 1)
-                add(piano(chord[tone]), start + beat * BEAT + .012, .18 * weight * phrase, .18, 3.1)
+                add(piano(chord[tone]), start + beat * BEAT + .012, .18 * PIANO_LIFT * weight * phrase, .18, 3.1)
             for index, (beat, midi, length) in enumerate(melody):
                 gain = (.96 if index == 0 else .84) * phrase
                 add(cellos[midi], start + beat * BEAT + .025, gain, -.08, length * BEAT, bowed=True)
             if 8 <= bar < 23:
                 for beat, midi in ANSWERS[bar % 8]:
-                    add(piano(midi), start + beat * BEAT + .025, .16 * phrase, .28, 2.5)
+                    add(piano(midi), start + beat * BEAT + .025, .16 * PIANO_LIFT * phrase, .28, 2.5)
             if final:
-                add(piano(74), start + .04, .12, .25, 5)
+                add(piano(74), start + .04, .12 * PIANO_LIFT, .25, 5)
         # Leave a natural breath at the loop boundary; both ends are silent.
         peak = float(abs(mix).max())
         if peak > .72:

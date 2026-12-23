@@ -34,7 +34,7 @@ async function trpcGet<T>(proc: string, input: unknown): Promise<T> {
   return result.json as T
 }
 
-export async function apiHeartbeat(id: string, p: PresenceState, map: string, sitting = false): Promise<void> {
+export async function apiHeartbeat(id: string, p: PresenceState, map: string, sitting = false, nestPublic?: boolean): Promise<void> {
   await trpcGet('presence.heartbeat', {
     id,
     x: Number(p.x.toFixed(2)),
@@ -43,6 +43,7 @@ export async function apiHeartbeat(id: string, p: PresenceState, map: string, si
     sitting,
     yaw: Number(p.yaw.toFixed(3)),
     map,
+    ...(nestPublic !== undefined ? { nestPublic } : {}),
   })
 }
 
@@ -59,7 +60,7 @@ export async function apiList(id: string, map: string): Promise<RemotePlayer[]> 
 
 // ---- friendship API ------------------------------------------------------
 
-export type FriendEntry = { id: string; name: string; online?: boolean; map?: string | null }
+export type FriendEntry = { id: string; name: string; online?: boolean; map?: string | null; nestPublic?: boolean }
 export type FriendPollResult = {
   incoming: { from: string; at: number }[]
   accepted: { with: string; name: string }[]

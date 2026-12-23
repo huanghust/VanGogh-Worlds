@@ -10,6 +10,12 @@ import { watchPointerUnlock } from './controls/pointerUnlock'
 import { useTouchDevice } from './hooks/use-touch-device'
 import { audio } from './audio/engine'
 import { VanGoghSky } from './scene/VanGoghSky'
+import { NestSky } from './scene/NestSky'
+import { NestBowl } from './scene/NestBowl'
+import { NestTree } from './scene/NestTree'
+import { NestCrystal, CRYSTAL_POS } from './scene/NestCrystal'
+import { NestFlower } from './scene/NestFlower'
+import { BASE_R, CUP_Y, FLOOR_R, RIM_R, RIM_Y } from './scene/nestSpec'
 import { Ground } from './scene/Ground'
 import { WheatField } from './scene/WheatField'
 import { CypressTrees } from './scene/Cypress'
@@ -72,11 +78,13 @@ function PresenceHeartbeat({
   presenceRef,
   map,
   sitting,
+  nestPublic,
 }: {
   started: boolean
   presenceRef: React.MutableRefObject<PresenceState>
   map: MapId
   sitting: boolean // perched — friends see folded wings
+  nestPublic: boolean // home-nest door: friends may fly in while it's open
 }) {
   const lastErrLog = useRef(0)
 
@@ -85,7 +93,7 @@ function PresenceHeartbeat({
     const id = getPlayerId()
     const tick = async () => {
       try {
-        await apiHeartbeat(id, presenceRef.current, map, sitting)
+        await apiHeartbeat(id, presenceRef.current, map, sitting, nestPublic)
       } catch (e) {
         // throttle: log at most once per 30s so the console isn't flooded
         if (Date.now() - lastErrLog.current > 30000) {
@@ -97,7 +105,7 @@ function PresenceHeartbeat({
     tick()
     const t = window.setInterval(tick, 750)
     return () => window.clearInterval(t)
-  }, [started, presenceRef, map, sitting])
+  }, [started, presenceRef, map, sitting, nestPublic])
   return null
 }
 
@@ -510,9 +518,10 @@ export default function App() {
   const [started, setStarted] = useState(() => new URLSearchParams(window.location.search).has('autostart'))
   const [paused, setPaused] = useState(false)
   const initNight = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('night')
-  const [skyMode, setSkyMode] = useState<'day' | 'dusk' | 'night'>(initNight ? 'night' : 'day')
+  const initDawn = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('dawn')
+  const [skyMode, setSkyMode] = useState<'dawn' | 'day' | 'dusk' | 'night'>(initNight ? 'night' : initDawn ? 'dawn' : 'day')
   const [toast, setToast] = useState<string | null>(null)
-  const modeRef = useRef({ dusk: 0, night: initNight ? 1 : 0 })
+  const modeRef = useRef({ dawn: initDawn ? 1 : 0, dusk: 0, night: initNight ? 1 : 0 })
   const gust = useRef({ origin: [0, 0] as [number, number], time: 0 })
   const burstSignal = useRef({ t: 0, pos: [0, 14, 0] as [number, number, number] })
   const joystick = useRef({ x: 0, y: 0 })
@@ -570,6 +579,19 @@ export default function App() {
   const [mapsPageOpen, setMapsPageOpen] = useState(false)
   const [friendsPageOpen, setFriendsPageOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  // ---- the nest: crystal, home menu, and what you've gathered ----
+  const [nestMenuOpen, setNestMenuOpen] = useState(false)
+  const [decorMode, setDecorMode] = useState(false)
+  const [crystalNear, setCrystalNear] = useState(false)
+  const [nestPublic, setNestPublicState] = useState(() => localStorage.getItem('nest-public') === '1')
+  type DecorPlacement = { pos: [number, number, number]; quat: [number, number, number, number] }
+  const [decor, setDecor] = useState<DecorPlacement[]>(() => {
+    try { return JSON.parse(localStorage.getItem('nest-decor') ?? '[]') } catch { return [] }
+  })
+  const [ghost, setGhost] = useState<DecorPlacement | null>(null)
+  const bowlProxyRef = useRef<THREE.Mesh>(null)
+  const placedFlowersRef = useRef<THREE.Group>(null)
+  const cameraRef = useRef<THREE.Camera | null>(null)
   // pointer lock: on = mouse captured for looking (default) · off = drag to look
   const [pointerLock, setPointerLockState] = useState(
     () => localStorage.getItem('wheatfield-pointer-lock') !== '0'
@@ -590,12 +612,16 @@ export default function App() {
   const [map, setMapState] = useState<MapId>(() => {
     // debug: ?map=auvers forces a painting (used by screenshot tests)
     const q = new URLSearchParams(window.location.search).get('map')
-    if (q === 'auvers' || q === 'wheatfield' || q === 'crowfield') return q
+    if (q === 'nest' || q === 'auvers' || q === 'wheatfield' || q === 'crowfield') return q
     return detectMap()
   })
   const setMap = (m: MapId) => {
     setMapState(m)
     saveMap(m)
+    if (m !== 'nest' && skyModeRef.current === 'dawn') {
+      setSkyMode('day')
+      modeRef.current = { dawn: 0, dusk: 0, night: 0 }
+    }
   }
   const mapRef = useRef(map) // fresh map id inside the friend-poll closure
   mapRef.current = map
@@ -748,7 +774,7 @@ export default function App() {
         // the poll carries the partner's current map, so when it changes we
         // switch too (LeadFollower then snaps to the guide's bird)
         if (r.lead?.ledBy && r.leadMap && r.leadMap !== mapRef.current) {
-          if (r.leadMap === 'wheatfield' || r.leadMap === 'auvers' || r.leadMap === 'crowfield') {
+          if (r.leadMap === 'nest' || r.leadMap === 'wheatfield' || r.leadMap === 'auvers' || r.leadMap === 'crowfield') {
             mapRef.current = r.leadMap
             setMap(r.leadMap)
             showToast(tRef.current('leadFollowMap'))
@@ -888,6 +914,104 @@ export default function App() {
     }
   }, [namingQueue, nameInput, closeNaming, showToast, t])
 
+  // the crystal answers when you're near — the twig icon appears
+  useEffect(() => {
+    if (map !== 'nest' || !started || paused) {
+      setCrystalNear(false)
+      return
+    }
+    const id = window.setInterval(() => {
+      const p = presenceRef.current
+      setCrystalNear(Math.hypot(p.x - CRYSTAL_POS.x, p.y - CRYSTAL_POS.y, p.z - CRYSTAL_POS.z) < 2.6)
+    }, 300)
+    return () => window.clearInterval(id)
+  }, [map, started, paused, presenceRef])
+
+  // leaving the nest closes its menus
+  useEffect(() => {
+    if (map !== 'nest') {
+      setNestMenuOpen(false)
+      setDecorMode(false)
+    }
+  }, [map])
+
+  const saveDecor = (d: { pos: [number, number, number]; quat: [number, number, number, number] }[]) => {
+    localStorage.setItem('nest-decor', JSON.stringify(d))
+  }
+
+  // decorate mode: the ghost follows the pointer over the bowl; click places
+  useEffect(() => {
+    if (!decorMode) {
+      setGhost(null)
+      return
+    }
+    const raycaster = new THREE.Raycaster()
+    const hitAt = (e: PointerEvent) => {
+      const cam = cameraRef.current
+      if (!cam) return null
+      raycaster.setFromCamera(
+        new THREE.Vector2((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1),
+        cam
+      )
+      return raycaster.intersectObject(bowlProxyRef.current!, true)[0] ?? null
+    }
+    const onMove = (e: PointerEvent) => {
+      const hit = hitAt(e)
+      if (!hit) { setGhost(null); return }
+      const n = hit.face?.normal.clone() ?? new THREE.Vector3(0, 1, 0)
+      const cam = cameraRef.current!
+      const toCam = cam.position.clone().sub(hit.point).normalize()
+      if (n.dot(toCam) < 0) n.negate()
+      const align = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), n)
+      setGhost({ pos: [hit.point.x, hit.point.y, hit.point.z], quat: [align.x, align.y, align.z, align.w] })
+    }
+    const onDown = (e: PointerEvent) => {
+      if ((e.target as HTMLElement).closest('[data-ui]')) return
+      // a placed flower wins the click — pick it back up
+      const cam = cameraRef.current
+      if (cam && placedFlowersRef.current && placedFlowersRef.current.children.length > 0) {
+        raycaster.setFromCamera(
+          new THREE.Vector2((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1),
+          cam
+        )
+        const hit = raycaster.intersectObjects(placedFlowersRef.current.children, true)[0]
+        if (hit) {
+          let idx = hit.object.userData.decorIndex as number | undefined
+          let o: THREE.Object3D | null = hit.object
+          while (idx === undefined && o) {
+            idx = o.userData.decorIndex as number | undefined
+            o = o.parent
+          }
+          if (idx !== undefined) {
+            setDecor((d) => {
+              const next = d.filter((_, i) => i !== idx)
+              saveDecor(next)
+              // reindex userData
+              placedFlowersRef.current?.children.forEach((c, i) => { c.userData.decorIndex = i })
+              return next
+            })
+          }
+          return
+        }
+      }
+      setGhost((g) => {
+        if (!g) return null
+        setDecor((d) => {
+          const next = [...d, g]
+          saveDecor(next)
+          return next
+        })
+        return g // stay armed for more placements
+      })
+    }
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerdown', onDown)
+    return () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerdown', onDown)
+    }
+  }, [decorMode])
+
   const openMenu = useCallback(() => {
     joystick.current = { x: 0, y: 0 }
     lookDelta.current = { dx: 0, dy: 0 }
@@ -910,6 +1034,15 @@ export default function App() {
       const tag = (e.target as HTMLElement)?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA') return // Esc in chat cancels typing
       if (e.key !== 'Escape') return
+      // the nest's own menus take priority
+      if (decorMode) {
+        setDecorMode(false)
+        return
+      }
+      if (nestMenuOpen) {
+        setNestMenuOpen(false)
+        return
+      }
       // friend UI takes priority over the pause menu
       if (naming) {
         closeNaming()
@@ -940,7 +1073,7 @@ export default function App() {
     setStarted(true)
     setPaused(false)
     audio.start() // the click is the user gesture that unlocks audio
-    audio.setSkyMode(skyMode)
+    audio.setSkyMode(skyMode === 'dawn' ? 'day' : skyMode)
     // pointer lock is requested by PlayerControls as soon as `started` flips —
     // the click's transient activation is still valid, and having a single place
     // that requests the lock avoids double-request races
@@ -1017,37 +1150,86 @@ export default function App() {
     bubbleTimer.current = window.setTimeout(() => setBubble(null), 20000)
   }
 
+  // the nest's sky turns on its own — dawn/day/dusk/night each linger 30 minutes,
+  // no tapping the sun like in the paintings
+  const skyModeRef = useRef(skyMode)
+  skyModeRef.current = skyMode
   const cycleSky = () => {
-    const next = skyMode === 'day' ? 'dusk' : skyMode === 'dusk' ? 'night' : 'day'
+    const prev = skyModeRef.current
+    const inNest = mapRef.current === 'nest'
+    const next: 'dawn' | 'day' | 'dusk' | 'night' = inNest
+      ? prev === 'dawn' ? 'day' : prev === 'day' ? 'dusk' : prev === 'dusk' ? 'night' : 'dawn'
+      : prev === 'day' ? 'dusk' : prev === 'dusk' ? 'night' : 'day'
     setSkyMode(next)
-    audio.setSkyMode(next)
-    modeRef.current = { dusk: next === 'dusk' ? 1 : 0, night: next === 'night' ? 1 : 0 }
-    showToast(next === 'dusk' ? t('toastDusk') : next === 'night' ? t('toastNight') : t('toastDay'))
+    audio.setSkyMode(next === 'dawn' ? 'day' : next)
+    modeRef.current = {
+      dawn: next === 'dawn' ? 1 : 0,
+      dusk: next === 'dusk' ? 1 : 0,
+      night: next === 'night' ? 1 : 0,
+    }
+    showToast(
+      next === 'dawn'
+        ? t('toastDawnNest')
+        : next === 'dusk'
+          ? t(inNest ? 'toastDuskNest' : 'toastDusk')
+          : next === 'night'
+            ? t(inNest ? 'toastNightNest' : 'toastNight')
+            : t(inNest ? 'toastDayNest' : 'toastDay')
+    )
   }
+  const cycleSkyRef = useRef(cycleSky)
+  cycleSkyRef.current = cycleSky
 
-  const MODE_KEY = { day: 'modeDay', dusk: 'modeDusk', night: 'modeNight' } as const
-  const NEXT_MODE = { day: 'dusk', dusk: 'night', night: 'day' } as const
-  const badgeMode = t('badgeMode')
-    .replace('{mode}', t(MODE_KEY[skyMode]))
-    .replace('{next}', t(MODE_KEY[NEXT_MODE[skyMode]]))
+  const SKY_PERIOD_MS = 30 * 60 * 1000 // half an hour per mood, then the sky turns
+  useEffect(() => {
+    if (!started || map !== 'nest') return
+    const i = window.setInterval(() => cycleSkyRef.current(), SKY_PERIOD_MS)
+    return () => window.clearInterval(i)
+  }, [started, map])
+
+  const MODE_KEY = { dawn: 'modeDawn', day: 'modeDay', dusk: 'modeDusk', night: 'modeNight' } as const
+  const NEXT_MODE = { dawn: 'day', day: 'dusk', dusk: 'night', night: 'day' } as const
+  const badgeMode = map === 'nest'
+    ? t('badgeModeNest').replace('{mode}', t(MODE_KEY[skyMode]))
+    : t('badgeMode')
+        .replace('{mode}', t(MODE_KEY[skyMode]))
+        .replace('{next}', t(MODE_KEY[NEXT_MODE[skyMode]]))
 
   // scene lighting per sky mode (dim = multiplier for the custom ground/wheat shaders)
-  const LIGHTING = {
-    day: { amb: ['#fff4d6', 1.15], d1: ['#ffe9b0', 1.4], d2: ['#7fa8e0', 0.5], fog: '#8fb3d9', dim: [1, 1, 1] },
-    dusk: { amb: ['#ffd9b0', 0.8], d1: ['#ffb070', 0.9], d2: ['#7f7fd0', 0.4], fog: '#a087a8', dim: [0.8, 0.72, 0.72] },
-    night: { amb: ['#8090c0', 0.45], d1: ['#8fa0d8', 0.35], d2: ['#405080', 0.3], fog: '#1c2848', dim: [0.3, 0.38, 0.6] },
-  }[skyMode] as { amb: [string, number]; d1: [string, number]; d2: [string, number]; fog: string; dim: [number, number, number] }
+  const paintingMode = skyMode === 'dawn' ? 'day' : skyMode
+  const NEST_HEMI = {
+    dawn: { sky: '#f6f9fb', gnd: '#c8cec8', i: 1.1 },
+    day: { sky: '#eaf4ff', gnd: '#4a5a40', i: 1.25 },
+    dusk: { sky: '#ffb98a', gnd: '#7a4030', i: 1.0 },
+    night: { sky: '#a8bce0', gnd: '#3a4460', i: 0.7 },
+  }[skyMode]
+  const LIGHTING = map === 'nest'
+    ? {
+        // Kimi's Aviary moods — misty dawn, luminous day, molten dusk, royal night
+        dawn: { amb: ['#f6f9fb', 1.1], d1: ['#f2f4f0', 1.1], d2: ['#dce6f2', 0.55], fog: '#e8eef2', dim: [1, 1, 1] },
+        day: { amb: ['#eaf4ff', 1.25], d1: ['#fff4d6', 1.6], d2: ['#b8d4f0', 0.55], fog: '#cfe0ee', dim: [1, 1, 1] },
+        dusk: { amb: ['#ffb98a', 1.0], d1: ['#ff9860', 1.5], d2: ['#d07090', 0.4], fog: '#e8a878', dim: [0.9, 0.8, 0.75] },
+        night: { amb: ['#a8bce0', 0.7], d1: ['#b8c8e8', 0.8], d2: ['#7fa8e0', 0.35], fog: '#0e2048', dim: [0.4, 0.45, 0.65] },
+      }[skyMode] as { amb: [string, number]; d1: [string, number]; d2: [string, number]; fog: string; dim: [number, number, number] }
+    : {
+        day: { amb: ['#fff4d6', 1.15], d1: ['#ffe9b0', 1.4], d2: ['#7fa8e0', 0.5], fog: '#8fb3d9', dim: [1, 1, 1] },
+        dusk: { amb: ['#ffd9b0', 0.8], d1: ['#ffb070', 0.9], d2: ['#7f7fd0', 0.4], fog: '#a087a8', dim: [0.8, 0.72, 0.72] },
+        night: { amb: ['#8090c0', 0.45], d1: ['#8fa0d8', 0.35], d2: ['#405080', 0.3], fog: '#1c2848', dim: [0.3, 0.38, 0.6] },
+      }[paintingMode] as { amb: [string, number]; d1: [string, number]; d2: [string, number]; fog: string; dim: [number, number, number] }
   dimRef.current = LIGHTING.dim
 
   // The storm's mist reaches the foreground too. Starting its fade behind
   // the camera gives nearby wheat/ground a light veil; the long fade keeps
   // distant hills visible. The sky uses this same color for its own haze.
-  const fogColor =
-    map === 'crowfield'
-      ? { day: '#c3cede', dusk: '#9b92b8', night: '#1e2a44' }[skyMode]
-      : LIGHTING.fog
-  const fogNear = map === 'crowfield' ? -90 : 90
-  const fogFar = map === 'crowfield' ? 280 : 320
+  const fogColor = map === 'crowfield'
+    ? { day: '#c3cede', dusk: '#9b92b8', night: '#1e2a44' }[paintingMode]
+    : LIGHTING.fog
+  const fogNear = map === 'crowfield' ? -90 : map === 'nest' ? (skyMode === 'dawn' ? 2 : 11) : 90
+  const fogFar = map === 'crowfield'
+    ? 280
+    : map === 'nest'
+      ? { dawn: 56, day: 170, dusk: 142, night: 148 }[skyMode]
+      : 320
 
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-[#101a33] font-serif">
@@ -1055,55 +1237,98 @@ export default function App() {
         <Canvas
           camera={{ fov: 70, near: 0.1, far: 900, position: [0, DEFAULT_H, 10] }}
           dpr={[1, 1.75]} // cap retina render scale — full-dpr fills 4x pixels for no visible gain
-          onCreated={({ gl }) => {
+          onCreated={({ gl, camera }) => {
             gl.setClearColor('#101a33')
+            cameraRef.current = camera
           }}
         >
-          <fog attach="fog" args={[fogColor, fogNear, fogFar]} />
-          <ambientLight intensity={LIGHTING.amb[1]} color={LIGHTING.amb[0]} />
+          {map === 'nest' && skyMode === 'dawn' ? (
+            <fogExp2 attach="fog" args={[fogColor, 0.036]} />
+          ) : (
+            <fog attach="fog" args={[fogColor, fogNear, fogFar]} />
+          )}
+          {map === 'nest' ? (
+            <hemisphereLight args={[NEST_HEMI.sky, NEST_HEMI.gnd, NEST_HEMI.i]} />
+          ) : (
+            <ambientLight intensity={LIGHTING.amb[1]} color={LIGHTING.amb[0]} />
+          )}
           <directionalLight position={[40, 60, -50]} intensity={LIGHTING.d1[1]} color={LIGHTING.d1[0]} />
           <directionalLight position={[-30, 40, 60]} intensity={LIGHTING.d2[1]} color={LIGHTING.d2[0]} />
 
-          <VanGoghSky modeRef={modeRef} onSunClick={cycleSky} map={map} />
+          {map === 'nest' ? <NestSky modeRef={modeRef} /> : <VanGoghSky modeRef={modeRef} onSunClick={cycleSky} map={map} />}
           <group key={map}>
-            <Ground dimRef={dimRef} map={map} />
-            <WheatField
-              gust={gust.current}
-              dimRef={dimRef}
-              map={map}
-              onClickWheat={(x, z) => {
-                gust.current = { origin: [x, z], time: performance.now() }
-                audio.gust()
-                showToast(t('toastWind'))
-              }}
-            />
-            {map === 'wheatfield' ? (
+            {map === 'nest' ? (
               <>
-                <CypressTrees
-                  onBurst={(pos) => {
-                    burstSignal.current = { t: performance.now(), pos }
-                    audio.sparrowBurst()
-                    showToast(t('toastSparrows'))
-                  }}
-                />
-                <HillsAndVillage />
-                <Fences map={map} />
-              </>
-            ) : map === 'auvers' ? (
-              <>
-                <Hedges />
-                <Meadows />
+                <NestBowl />
+                <NestTree mood={skyMode} />
+                <NestCrystal />
+                {/* invisible bowl proxy — placement raycasts hit this */}
+                <group ref={bowlProxyRef}>
+                  <mesh visible={false} position={[0, (RIM_Y + CUP_Y) / 2, 0]}>
+                    <cylinderGeometry args={[RIM_R - 0.1, BASE_R, RIM_Y - CUP_Y, 28, 1, true]} />
+                    <meshBasicMaterial side={THREE.DoubleSide} />
+                  </mesh>
+                  <mesh visible={false} rotation-x={-Math.PI / 2} position={[0, CUP_Y - 0.03, 0]}>
+                    <circleGeometry args={[FLOOR_R, 24]} />
+                    <meshBasicMaterial side={THREE.DoubleSide} />
+                  </mesh>
+                </group>
+                {/* the flowers you've gathered */}
+                <group ref={placedFlowersRef}>
+                  {decor.map((d, i) => (
+                    <group key={i} position={d.pos} quaternion={d.quat} userData={{ decorIndex: i }}>
+                      <NestFlower />
+                    </group>
+                  ))}
+                </group>
+                {ghost && (
+                  <group position={ghost.pos} quaternion={ghost.quat}>
+                    <NestFlower ghost />
+                  </group>
+                )}
               </>
             ) : (
-              // the crow painting has no village, cypress or hedges — just the
-              // field, the three roads and the storm. A ring of boulders marks
-              // the field's rim (perch spots), and where the middle road dies:
-              // the painter's hat and tools. Rain that never stops.
               <>
-                <Boulders />
-                <Mountains />
-                <Memorial />
-                <Rain />
+                <Ground dimRef={dimRef} map={map} />
+                <WheatField
+                  gust={gust.current}
+                  dimRef={dimRef}
+                  map={map}
+                  onClickWheat={(x, z) => {
+                    gust.current = { origin: [x, z], time: performance.now() }
+                    audio.gust()
+                    showToast(t('toastWind'))
+                  }}
+                />
+                {map === 'wheatfield' ? (
+                  <>
+                    <CypressTrees
+                      onBurst={(pos) => {
+                        burstSignal.current = { t: performance.now(), pos }
+                        audio.sparrowBurst()
+                        showToast(t('toastSparrows'))
+                      }}
+                    />
+                    <HillsAndVillage />
+                    <Fences map={map} />
+                  </>
+                ) : map === 'auvers' ? (
+                  <>
+                    <Hedges />
+                    <Meadows />
+                  </>
+                ) : (
+                  // the crow painting has no village, cypress or hedges — just the
+                  // field, the three roads and the storm. A ring of boulders marks
+                  // the field's rim (perch spots), and where the middle road dies:
+                  // the painter's hat and tools. Rain that never stops.
+                  <>
+                    <Boulders />
+                    <Mountains />
+                    <Memorial />
+                    <Rain />
+                  </>
+                )}
               </>
             )}
           </group>
@@ -1210,6 +1435,102 @@ export default function App() {
 
         {/* floating perch icons above nearby posts */}
         {started && !paused && !perched && <PerchMarkers markersRef={perchMarkersRef} />}
+
+        {/* the crystal's twig icon — appears only when your bird stands by it */}
+        {map === 'nest' && started && !paused && !chatOpen && crystalNear && !nestMenuOpen && (
+          <button
+            data-ui
+            onClick={() => setNestMenuOpen(true)}
+            aria-label={t('nestOpen')}
+            title={t('nestOpen')}
+            className="absolute bottom-5 left-1/2 z-10 flex h-11 w-11 -translate-x-1/2 items-center justify-center rounded-full border border-[#f5e6bd] bg-[#f5e6bd]/25 text-[#f5e6bd] shadow-[0_0_14px_rgba(245,230,189,0.35)] transition-all"
+          >
+            <svg width="22" height="22" viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M11 41 Q19 32 23 22 Q26 13 33 8" />
+              <path d="M21 26 Q27 23 33 26" />
+              <path d="M33 8 Q41 5 43 13 Q39 17 34 14 Q32 11 33 8 Z" fill="currentColor" stroke="none" />
+            </svg>
+          </button>
+        )}
+
+        {/* your nest — the crystal's panel */}
+        {map === 'nest' && nestMenuOpen && (
+          <div
+            data-ui
+            className="absolute bottom-0 right-0 top-0 z-40 flex w-72 flex-col border-l border-[#f5e6bd]/30 bg-[#0d1530]/80 px-6 py-7 text-[#f5e6bd] backdrop-blur-md"
+          >
+            <h2 className="mb-6 text-sm tracking-[0.25em]">{t('nestTitle')}</h2>
+            <div className="flex items-center justify-between gap-3 border-t border-[#f5e6bd]/15 py-3.5 text-sm">
+              <div>
+                {t('nestPublic')}
+                <div className="mt-0.5 text-xs text-[#d8c48a]/70">{t('nestPublicHint')}</div>
+              </div>
+              <button
+                data-ui
+                role="switch"
+                aria-checked={nestPublic}
+                onClick={() => {
+                  const v = !nestPublic
+                  setNestPublicState(v)
+                  localStorage.setItem('nest-public', v ? '1' : '0')
+                }}
+                className={`relative h-6 w-11 shrink-0 rounded-full border transition-colors ${
+                  nestPublic ? 'border-[#f5e6bd] bg-[#e8c46a]/45' : 'border-[#f5e6bd]/40 bg-white/10'
+                }`}
+              >
+                <span
+                  className={`absolute top-[3px] h-[18px] w-[18px] rounded-full bg-[#f5e6bd] transition-transform ${
+                    nestPublic ? 'translate-x-[20px]' : 'translate-x-[3px]'
+                  }`}
+                />
+              </button>
+            </div>
+            <div className="flex items-center justify-between gap-3 border-t border-[#f5e6bd]/15 py-3.5 text-sm">
+              <div>
+                {t('nestDecorate')}
+                <div className="mt-0.5 text-xs text-[#d8c48a]/70">{t('nestDecorateHint')}</div>
+              </div>
+              <button
+                data-ui
+                onClick={() => {
+                  setNestMenuOpen(false)
+                  setDecorMode(true)
+                }}
+                className="rounded-full border border-[#f5e6bd]/50 px-4 py-2 text-[#f5e6bd] transition-colors hover:bg-[#f5e6bd]/15"
+              >
+                ✿
+              </button>
+            </div>
+            <div className="flex items-center justify-between gap-3 border-t border-[#f5e6bd]/15 py-3.5 text-sm">
+              <div>{t('nestClose')}</div>
+              <button
+                data-ui
+                onClick={() => setNestMenuOpen(false)}
+                className="rounded-full border border-[#f5e6bd]/50 px-4 py-2 text-[#f5e6bd] transition-colors hover:bg-[#f5e6bd]/15"
+              >
+                ×
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* decorate tray — click the flower, then click the nest to place it */}
+        {map === 'nest' && decorMode && (
+          <div data-ui className="absolute bottom-5 left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 rounded-2xl border border-[#f5e6bd]/35 bg-[#0d1530]/75 px-4 py-3 backdrop-blur-md">
+            <div className="flex flex-col items-center gap-1">
+              <div className="flex h-14 w-14 items-center justify-center rounded-xl border border-[#f5e6bd] bg-[#f5e6bd]/15 text-2xl">🌸</div>
+              <span className="text-[10px] text-[#d8c48a]">{t('nestFlower')}</span>
+            </div>
+            <div className="max-w-44 text-xs leading-relaxed text-[#d8c48a]">{t('nestPlaceHint')}</div>
+            <button
+              data-ui
+              onClick={() => setDecorMode(false)}
+              className="ml-1 rounded-full border border-[#f5e6bd]/50 px-4 py-2 text-sm text-[#f5e6bd] transition-colors hover:bg-[#f5e6bd]/15"
+            >
+              {t('nestDone')}
+            </button>
+          </div>
+        )}
 
         {/* takeoff button — only while perched (the floating icons handle discovery) */}
         {started && !paused && perched && (
@@ -1334,7 +1655,7 @@ export default function App() {
         {mapsPageOpen && menuOpen && <MapsPage t={t} map={map} onPick={setMap} onClose={() => setMapsPageOpen(false)} />}
         {friendsPageOpen && menuOpen && <FriendsPage t={t} onClose={() => setFriendsPageOpen(false)} onJoin={(friend) => {
           if (!friend.map) return
-          if (friend.map === 'wheatfield' || friend.map === 'auvers' || friend.map === 'crowfield') setMap(friend.map)
+          if (friend.map === 'nest' || friend.map === 'wheatfield' || friend.map === 'auvers' || friend.map === 'crowfield') setMap(friend.map)
           setPerch(null)
           setSpawnTick((n) => n + 1)
           setFriendsPageOpen(false)
@@ -1493,7 +1814,7 @@ export default function App() {
       )}
 
       {/* multiplayer presence reporter (renders nothing) */}
-      <PresenceHeartbeat started={started} presenceRef={presenceRef} map={map} sitting={perched} />
+      <PresenceHeartbeat started={started} presenceRef={presenceRef} map={map} sitting={perched} nestPublic={nestPublic} />
     </div>
   )
 }

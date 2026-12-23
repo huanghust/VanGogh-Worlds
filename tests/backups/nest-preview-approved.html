@@ -1,0 +1,704 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Nest preview — VanGogh Worlds</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1530; }
+  #view { position: fixed; inset: 0; }
+  #hud {
+    position: fixed; top: 18px; left: 18px; z-index: 2;
+    color: #f5e6bd; font-family: Georgia, 'Times New Roman', serif;
+    user-select: none; pointer-events: none;
+  }
+  #hud h1 { font-size: 15px; letter-spacing: .25em; font-weight: normal; margin: 0 0 2px; }
+  #hud p { font-size: 11px; color: #d8c48a; opacity: .75; margin: 0; max-width: 320px; line-height: 1.5; }
+  /* twig icon — appears only when your bird stands by the crystal */
+  #crystalIcon {
+    position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%) scale(.6);
+    z-index: 3; width: 56px; height: 56px; display: grid; place-items: center;
+    border: 1px solid rgba(245,230,189,.55); border-radius: 50%;
+    background: rgba(13,21,48,.6); cursor: pointer; opacity: 0;
+    backdrop-filter: blur(8px); transition: opacity .25s, transform .25s;
+    pointer-events: none;
+  }
+  #crystalIcon.show { opacity: 1; transform: translateX(-50%) scale(1); pointer-events: auto; }
+  #crystalIcon:hover { background: rgba(245,230,189,.18); }
+  /* nest menu — slides in from the right, friendship-tree style */
+  #nestMenu {
+    position: fixed; top: 0; right: 0; bottom: 0; z-index: 4;
+    width: min(320px, 80vw); padding: 28px 24px;
+    background: rgba(13,21,48,.78); backdrop-filter: blur(10px);
+    border-left: 1px solid rgba(245,230,189,.3);
+    color: #f5e6bd; font-family: Georgia, serif;
+    transform: translateX(100%); transition: transform .35s ease;
+  }
+  #nestMenu.open { transform: translateX(0); }
+  #nestMenu h2 { font-size: 14px; letter-spacing: .25em; font-weight: normal; margin: 0 0 24px; }
+  .menuRow {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 14px 4px; border-top: 1px solid rgba(245,230,189,.15);
+    font-size: 14px;
+  }
+  .menuRow small { display: block; color: #d8c48a; opacity: .7; font-size: 11px; margin-top: 3px; }
+  .menuBtn {
+    padding: 8px 18px; border: 1px solid rgba(245,230,189,.5); border-radius: 999px;
+    background: rgba(245,230,189,.08); color: #f5e6bd; cursor: pointer;
+    font: 13px Georgia, serif; transition: background .15s;
+  }
+  .menuBtn:hover { background: rgba(245,230,189,.2); }
+  .switch { position: relative; width: 46px; height: 26px; flex-shrink: 0; cursor: pointer; }
+  .switch input { display: none; }
+  .switch i {
+    position: absolute; inset: 0; border-radius: 999px;
+    border: 1px solid rgba(245,230,189,.4); background: rgba(245,230,189,.08);
+    transition: background .2s;
+  }
+  .switch i::after {
+    content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px;
+    border-radius: 50%; background: #d8c48a; transition: transform .2s, background .2s;
+  }
+  .switch input:checked + i { background: rgba(232,196,106,.45); }
+  .switch input:checked + i::after { transform: translateX(20px); background: #f5e6bd; }
+  #tray {
+    position: fixed; left: 50%; bottom: 26px; transform: translate(-50%, 180%);
+    z-index: 3; display: flex; flex-direction: column; gap: 10px; padding: 12px 16px 18px;
+    border: 1px solid rgba(245,230,189,.35); border-radius: 18px;
+    background: rgba(13,21,48,.72); backdrop-filter: blur(8px);
+    transition: transform .35s ease;
+  }
+  #tray.open { transform: translate(-50%, 0); }
+  #tray .cats { display: flex; gap: 6px; }
+  #tray .cat {
+    font: 11px Georgia, serif; letter-spacing: .08em; color: #d8c48a;
+    padding: 4px 10px; border-radius: 999px; border: 1px solid transparent;
+    opacity: .45; cursor: default;
+  }
+  #tray .cat.on { opacity: 1; border-color: rgba(245,230,189,.45); color: #f5e6bd; background: rgba(245,230,189,.08); }
+  #tray .slots { display: flex; gap: 10px; }
+  .prop {
+    position: relative; width: 64px; height: 64px; display: grid; place-items: center;
+    border: 1px solid rgba(245,230,189,.3); border-radius: 14px;
+    background: rgba(245,230,189,.06); cursor: pointer;
+    transition: background .15s, border-color .15s;
+  }
+  .prop:hover, .prop.armed { background: rgba(245,230,189,.18); border-color: #f5e6bd; }
+  .prop .n { position: absolute; top: 66px; font: 11px Georgia, serif; color: #d8c48a; }
+  .prop.empty { border-style: dashed; opacity: .4; cursor: default; color: #d8c48a; }
+  #hint {
+    position: fixed; left: 50%; bottom: 170px; transform: translateX(-50%);
+    z-index: 2; font: 12px Georgia, serif; color: #f5e6bd; opacity: 0;
+    transition: opacity .3s; pointer-events: none; text-shadow: 0 1px 4px #000;
+  }
+  #hint.on { opacity: .85; }
+  #err {
+    position: fixed; inset: 0; display: none; place-items: center; z-index: 5;
+    color: #f5e6bd; font-family: Georgia, serif; font-size: 14px; text-align: center;
+  }
+</style>
+</head>
+<body>
+<div id="view"></div>
+<div id="hud">
+  <h1>THE NEST</h1>
+  <p>W A S D to fly · drag to orbit · scroll to zoom<br />
+     glide up to the crystal — the nest answers</p>
+</div>
+<button id="crystalIcon" title="the nest's heart" aria-label="open the nest">
+  <svg width="30" height="30" viewBox="0 0 48 48" fill="none" stroke="#e8c46a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+    <!-- main branch -->
+    <path d="M11 41 Q19 32 23 22 Q26 13 33 8"/>
+    <!-- side twig growing out -->
+    <path d="M21 26 Q27 23 33 26"/>
+    <!-- one leaf at the tip -->
+    <path d="M33 8 Q41 5 43 13 Q39 17 34 14 Q32 11 33 8 Z" fill="#e8c46a" stroke="none"/>
+  </svg>
+</button>
+<div id="nestMenu">
+  <h2>YOUR NEST</h2>
+  <div class="menuRow">
+    <div>public<small>friends can visit your nest</small></div>
+    <label class="switch"><input type="checkbox" id="publicToggle"><i></i></label>
+  </div>
+  <div class="menuRow">
+    <div>decorate<small>place what you've gathered</small></div>
+    <button class="menuBtn" id="menuDecorate">✿</button>
+  </div>
+  <div class="menuRow">
+    <div>close<small>back to the quiet</small></div>
+    <button class="menuBtn" id="menuClose">×</button>
+  </div>
+</div>
+<div id="hint">click to place · Q / E to turn it · click a placed flower to pick it up · Esc to put it back</div>
+<div id="tray">
+  <div class="cats">
+    <span class="cat on">🌸 nature</span><span class="cat">🪨 stones</span><span class="cat">🪶 finds</span><span class="cat">🌾 harvest</span>
+  </div>
+  <div class="slots">
+    <div class="prop" id="propFlower" title="a meadow flower, size of a bird's wing">
+      <svg width="34" height="34" viewBox="0 0 48 48">
+        <g fill="none" stroke="#f5e6bd" stroke-width="2" stroke-linecap="round">
+          <path d="M24 44 V26" stroke="#8ab86a"/>
+          <path d="M24 36 q-8 -2 -10 -8" stroke="#8ab86a"/>
+          <path d="M24 32 q7 -1 9 -6" stroke="#8ab86a"/>
+          <g fill="#e0642a" stroke="#c2502a" stroke-width="1">
+            <ellipse cx="24" cy="14" rx="4.5" ry="8"/>
+            <ellipse cx="24" cy="14" rx="4.5" ry="8" transform="rotate(72 24 20)"/>
+            <ellipse cx="24" cy="14" rx="4.5" ry="8" transform="rotate(144 24 20)"/>
+            <ellipse cx="24" cy="14" rx="4.5" ry="8" transform="rotate(216 24 20)"/>
+            <ellipse cx="24" cy="14" rx="4.5" ry="8" transform="rotate(288 24 20)"/>
+          </g>
+          <circle cx="24" cy="19" r="3.4" fill="#54371f" stroke="none"/>
+        </g>
+      </svg>
+      <span class="n">flower</span>
+    </div>
+    <div class="prop empty"><span>·</span><span class="n">empty</span></div>
+    <div class="prop empty"><span>·</span><span class="n">empty</span></div>
+    <div class="prop empty"><span>·</span><span class="n">empty</span></div>
+    <div class="prop empty"><span>·</span><span class="n">empty</span></div>
+  </div>
+</div>
+<div id="err">Couldn’t load three.js from the CDN —<br />this preview needs to be online once.</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.185.1/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.185.1/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three'
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+
+// ---------- seeded rng ----------
+function mulberry32(seed) {
+  let a = seed >>> 0
+  return () => {
+    a |= 0; a = (a + 0x6d2b79f5) | 0
+    let t = Math.imul(a ^ (a >>> 15), 1 | a)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+const rng = mulberry32(20261115)
+const pick = (arr) => arr[Math.floor(rng() * arr.length)]
+
+// ---------- palette ----------
+const BARK      = ['#7a5230', '#6b4a2f', '#5d4326', '#54371f', '#8a6540', '#463022']
+const TAN       = ['#8a6a44', '#7d5f3c']
+const DARKBARK  = ['#3a2a1a', '#2e2114']
+const STRAW     = ['#c9a04a', '#d8b25a', '#b8924a', '#a8854a']
+const STRAW_FINE= ['#d8bc7a', '#cbb06e', '#e3c98c']
+const MOSS      = ['#5a7a3a', '#4a6a34', '#6b8a42']
+const POPPY     = ['#e0642a', '#d94f2a', '#e87830']
+
+const scene = new THREE.Scene()
+scene.background = null
+
+const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 200)
+camera.position.set(9.5, 10, 11.5) // high enough to see over the tall walls
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
+renderer.setSize(innerWidth, innerHeight)
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+document.getElementById('view').appendChild(renderer.domElement)
+
+const controls = new OrbitControls(camera, renderer.domElement)
+controls.enableDamping = true
+controls.target.set(0.35, 2, 1.0) // the bird
+controls.minDistance = 2.5
+controls.maxDistance = 30
+
+scene.add(new THREE.HemisphereLight('#fff4d6', '#4a3a28', 1.0))
+const key = new THREE.DirectionalLight('#ffe9b0', 1.6)
+key.position.set(4, 6, -5)
+scene.add(key)
+const fill = new THREE.DirectionalLight('#7fa8e0', 0.55)
+fill.position.set(-3, 2, 4)
+scene.add(fill)
+
+const nest = new THREE.Group()
+scene.add(nest)
+
+const matCache = new Map()
+function mat(color) {
+  if (!matCache.has(color)) {
+    matCache.set(color, new THREE.MeshStandardMaterial({ color, roughness: 1, flatShading: true }))
+  }
+  return matCache.get(color)
+}
+
+// ---------- nest profile: high walls, like a room with a sky roof ----------
+const RIM_R = 7.0, BASE_R = 2.6, BASE_Y = 0.0, RIM_Y = 4.3
+const CUP_Y = 1.3
+const FLOOR_R = 4.4 // the walkable straw floor
+const profileR = (t) => BASE_R + (RIM_R - BASE_R) * Math.pow(t, 0.75)
+
+function twig(yBase, rBase, span, thick, colors, flick = 0) {
+  const segs = 22
+  const a0 = rng() * Math.PI * 2
+  const ph1 = rng() * 6.283, ph2 = rng() * 6.283
+  const f1 = 2 + rng() * 3, f2 = 2 + rng() * 3
+  const pts = []
+  for (let i = 0; i <= segs; i++) {
+    const u = i / segs
+    const a = a0 + span * u
+    const r = rBase + Math.sin(u * Math.PI * f1 + ph1) * 0.18 * (rBase / RIM_R + 0.4)
+    let y = yBase + Math.sin(u * Math.PI * f2 + ph2) * 0.12
+    y += Math.pow(Math.abs(u - 0.5) * 2, 2.5) * flick
+    pts.push(new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r))
+  }
+  const geo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 26, thick, 5, false)
+  nest.add(new THREE.Mesh(geo, mat(pick(colors))))
+}
+
+for (let i = 0; i < 6; i++) {
+  const t = 0.15 + i * 0.16
+  twig(BASE_Y + t * (RIM_Y - BASE_Y), profileR(t), Math.PI * 2, 0.17, BARK)
+}
+for (let i = 0; i < 380; i++) {
+  const t = Math.pow(rng(), 0.8)
+  const y = BASE_Y + t * (RIM_Y - BASE_Y) + (rng() - 0.5) * 0.15
+  const roll = rng()
+  const colors = roll < 0.88 ? BARK : roll < 0.95 ? TAN : DARKBARK
+  twig(y, profileR(t) + (rng() - 0.5) * 0.25, Math.PI * (0.9 + rng() * 0.9), 0.05 + rng() * 0.1, colors)
+}
+for (let i = 0; i < 70; i++) {
+  twig(RIM_Y + (rng() - 0.5) * 0.2, RIM_R - 0.3 + rng() * 0.4,
+       Math.PI * (0.4 + rng() * 0.6), 0.04 + rng() * 0.06,
+       rng() < 0.8 ? BARK : rng() < 0.93 ? TAN : DARKBARK, 0.5 + rng() * 0.8)
+}
+for (let i = 0; i < 420; i++) {
+  const y = CUP_Y + rng() * 0.15
+  twig(y, 0.5 + rng() * 4.1, Math.PI * (0.6 + rng() * 0.9), 0.025 + rng() * 0.03,
+       rng() < 0.7 ? STRAW_FINE : STRAW)
+}
+{
+  const m = new THREE.Mesh(new THREE.CircleGeometry(4.6, 36), mat('#c9a04a'))
+  m.rotation.x = -Math.PI / 2
+  m.position.y = CUP_Y - 0.03
+  nest.add(m)
+  const d = new THREE.Mesh(new THREE.CircleGeometry(5.4, 36), mat('#4a3520'))
+  d.rotation.x = -Math.PI / 2
+  d.position.y = CUP_Y - 0.15
+  nest.add(d)
+}
+
+// ---------- moss dustings ----------
+{
+  const moss = new THREE.Group()
+  for (let i = 0; i < 26; i++) {
+    const a = rng() * Math.PI * 2
+    const t = 0.2 + rng() * 0.7
+    const r = profileR(t) - 0.1
+    const y = BASE_Y + t * (RIM_Y - BASE_Y)
+    const cx = Math.cos(a) * r, cz = Math.sin(a) * r
+    const specks = 5 + Math.floor(rng() * 7)
+    for (let s = 0; s < specks; s++) {
+      const d = new THREE.Mesh(new THREE.IcosahedronGeometry(0.02 + rng() * 0.05, 0), mat(pick(MOSS)))
+      d.position.set(cx + (rng() - 0.5) * 0.3, y + (rng() - 0.5) * 0.25, cz + (rng() - 0.5) * 0.3)
+      d.scale.y = 0.55
+      moss.add(d)
+    }
+  }
+  nest.add(moss)
+}
+
+// ---------- the player bird — SAME material and mechanics as src/scene/BirdAvatar.tsx ----------
+function sheet(verts, tris) {
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(verts.flat()), 3))
+  g.setIndex(tris.flat())
+  g.computeVertexNormals()
+  return g
+}
+const NOSE = [0, 0.02, -0.62], HEAD_L = [-0.08, 0.02, -0.44], HEAD_R = [0.08, 0.02, -0.44]
+const SPINE_A = [0, 0.06, -0.22], SPINE_B = [0, 0.06, 0.1], SPINE_C = [0, 0.04, 0.34]
+const TIP_L = [-1.05, 0.12, 0.04], TIP_R = [1.05, 0.12, 0.04]
+const TRAIL_L = [-0.2, 0.03, 0.34], TRAIL_R = [0.2, 0.03, 0.34]
+const TAIL_L = [-0.24, 0.02, 0.62], TAIL_C = [0, 0.02, 0.54], TAIL_R = [0.24, 0.02, 0.62]
+
+const bird = new THREE.Group()
+const wingL = new THREE.Group()
+const wingR = new THREE.Group()
+{
+  // identical to the game's makeBirdMaterial()
+  const paper = new THREE.MeshStandardMaterial({
+    color: '#ffffff', emissive: '#ffffff', emissiveIntensity: 0.3,
+    roughness: 0.4, flatShading: true, side: THREE.DoubleSide,
+  })
+  const body = sheet(
+    [NOSE, HEAD_L, HEAD_R, SPINE_A, SPINE_B, SPINE_C, TRAIL_L, TRAIL_R, TAIL_L, TAIL_C, TAIL_R],
+    [[0,1,3],[0,3,2],[1,3,4],[2,4,3],[1,4,6],[2,7,4],[6,4,5],[4,7,5],[6,5,8],[5,10,7],[8,5,9],[9,5,10]]
+  )
+  bird.add(new THREE.Mesh(body, paper))
+  const wingLGeo = sheet([HEAD_L, SPINE_A, SPINE_B, TRAIL_L, TIP_L], [[0,4,1],[1,4,2],[4,3,2]])
+  const wingRGeo = sheet([HEAD_R, SPINE_A, SPINE_B, TRAIL_R, TIP_R], [[0,1,4],[1,2,4],[4,2,3]])
+  wingL.add(new THREE.Mesh(wingLGeo, paper))
+  wingR.add(new THREE.Mesh(wingRGeo, paper))
+  bird.add(wingL, wingR)
+  bird.scale.setScalar(0.9)
+  bird.position.set(0.35, CUP_Y + 0.55, 1.0)
+  nest.add(bird)
+}
+const BIRD_Y = CUP_Y + 0.55 // hovering over the straw, like the maps
+
+// ---------- the crystal: warm amber, softly glowing, dead center ----------
+const crystal = new THREE.Group()
+{
+  const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.68, 0.35, 7), mat('#4a3520'))
+  ped.position.y = 0.18
+  crystal.add(ped)
+  // Lambert = shaded by the scene lights but NO specular highlights — the gem
+  // can't catch a fake "hidden light" streak and look like cheap plastic
+  const gem = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.62, 0),
+    new THREE.MeshLambertMaterial({
+      color: '#ffd76a', transparent: true, opacity: 0.95,
+      emissive: '#ffb830', emissiveIntensity: 0.6, flatShading: true,
+    })
+  )
+  gem.name = 'gem'
+  gem.scale.set(1, 1.7, 1)
+  gem.position.y = 1.35
+  crystal.add(gem)
+  const core = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.3, 0),
+    new THREE.MeshBasicMaterial({ color: '#fff3c8', transparent: true, opacity: 0.95 })
+  )
+  core.name = 'core'
+  core.scale.set(1, 1.7, 1)
+  core.position.y = 1.35
+  crystal.add(core)
+  const glowCanvas = document.createElement('canvas')
+  glowCanvas.width = glowCanvas.height = 128
+  const g = glowCanvas.getContext('2d')
+  const grad = g.createRadialGradient(64, 64, 4, 64, 64, 64)
+  grad.addColorStop(0, 'rgba(255,214,120,0.85)')
+  grad.addColorStop(0.35, 'rgba(255,190,80,0.3)')
+  grad.addColorStop(1, 'rgba(255,180,60,0)')
+  g.fillStyle = grad
+  g.fillRect(0, 0, 128, 128)
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: new THREE.CanvasTexture(glowCanvas),
+    blending: THREE.AdditiveBlending, depthWrite: false, transparent: true,
+  }))
+  glow.name = 'glow'
+  glow.scale.set(3.2, 3.2, 1)
+  glow.position.y = 1.35
+  crystal.add(glow)
+  crystal.position.set(0, CUP_Y + 0.12, 0)
+  nest.add(crystal)
+}
+const CRYSTAL_POS = new THREE.Vector3(0, CUP_Y + 0.12, 0)
+
+// ---------- flower prop ----------
+function buildFlower() {
+  const f = new THREE.Group()
+  const stemPts = [
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(0.05, 0.4, 0.02),
+    new THREE.Vector3(-0.03, 0.8, 0.05),
+    new THREE.Vector3(0.02, 1.05, 0.02),
+  ]
+  f.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(stemPts), 12, 0.028, 5, false), mat('#4a6a34')))
+  for (const side of [-1, 1]) {
+    const leaf = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), mat('#5a7a3a'))
+    leaf.scale.set(1, 0.18, 0.45)
+    leaf.position.set(side * 0.18, 0.4 + rng() * 0.2, 0)
+    leaf.rotation.z = side * 0.7
+    f.add(leaf)
+  }
+  const head = new THREE.Group()
+  for (let i = 0; i < 6; i++) {
+    const petal = new THREE.Mesh(new THREE.OctahedronGeometry(0.3, 0), mat(pick(POPPY)))
+    petal.scale.set(1, 0.25, 1.35)
+    const a = (i / 6) * Math.PI * 2
+    petal.position.set(Math.cos(a) * 0.26, 0.05, Math.sin(a) * 0.26)
+    petal.rotation.y = -a + Math.PI / 2
+    petal.rotation.x = 0.35
+    head.add(petal)
+  }
+  const heart = new THREE.Mesh(new THREE.IcosahedronGeometry(0.14, 0), mat('#3a2a1a'))
+  heart.position.y = 0.1
+  head.add(heart)
+  head.position.set(0.02, 1.1, 0.02)
+  head.rotation.x = 0.15
+  f.add(head)
+  return f
+}
+
+// ---------- invisible bowl proxy for placement raycasts ----------
+let bowlProxy
+{
+  const pts = []
+  pts.push(new THREE.Vector2(0.2, CUP_Y + 0.05))
+  pts.push(new THREE.Vector2(2.2, CUP_Y + 0.1))
+  for (let i = 1; i <= 10; i++) {
+    const t = i / 10
+    pts.push(new THREE.Vector2(profileR(t), BASE_Y + t * (RIM_Y - BASE_Y)))
+  }
+  pts.push(new THREE.Vector2(RIM_R + 0.2, RIM_Y + 0.2))
+  bowlProxy = new THREE.Mesh(new THREE.LatheGeometry(pts, 28), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }))
+  bowlProxy.visible = false
+  scene.add(bowlProxy)
+}
+
+// ---------- ui ----------
+const crystalIcon = document.getElementById('crystalIcon')
+const nestMenu = document.getElementById('nestMenu')
+const tray = document.getElementById('tray')
+const hint = document.getElementById('hint')
+const flowerCard = document.getElementById('propFlower')
+let menuOpen = false
+let editMode = false
+let armed = null
+let armedYaw = 0 // Q/E rotates the prop before you commit it, Sky-style
+const placed = []
+const ray = new THREE.Raycaster()
+const pointer = new THREE.Vector2()
+
+function setMenu(on) {
+  menuOpen = on
+  nestMenu.classList.toggle('open', on)
+}
+function setEditMode(on) {
+  editMode = on
+  tray.classList.toggle('open', on)
+  hint.classList.toggle('on', on)
+  if (!on) disarm()
+}
+function arm() {
+  if (armed) return
+  armed = buildFlower()
+  armed.traverse((o) => {
+    if (o.isMesh) {
+      o.material = o.material.clone()
+      o.material.transparent = true
+      o.material.opacity = 0.55
+    }
+  })
+  scene.add(armed)
+  flowerCard.classList.add('armed')
+}
+function disarm() {
+  if (armed) scene.remove(armed)
+  armed = null
+  flowerCard.classList.remove('armed')
+}
+
+function pointerNDC(e) {
+  pointer.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1)
+}
+// Sky-style placement: the prop grows OUT of whatever surface you point at —
+// stem along the surface normal, turned by armedYaw, not always straight up
+const UP = new THREE.Vector3(0, 1, 0)
+function surfaceHit(e) {
+  pointerNDC(e)
+  ray.setFromCamera(pointer, camera)
+  const hit = ray.intersectObject(bowlProxy, false)[0]
+  if (!hit) return null
+  const n = hit.face.normal.clone()
+  const toCam = camera.position.clone().sub(hit.point).normalize()
+  if (n.dot(toCam) < 0) n.negate() // normal faces you, not the far side
+  return { point: hit.point, normal: n }
+}
+function placeTransform(hit, target) {
+  const align = new THREE.Quaternion().setFromUnitVectors(UP, hit.normal)
+  const spin = new THREE.Quaternion().setFromAxisAngle(UP, armedYaw)
+  target.quaternion.copy(align).multiply(spin)
+  target.position.copy(hit.point).addScaledVector(hit.normal, 0.02)
+}
+
+renderer.domElement.addEventListener('pointermove', (e) => {
+  if (!armed) return
+  const hit = surfaceHit(e)
+  if (!hit) { armed.visible = false; return }
+  armed.visible = true
+  placeTransform(hit, armed)
+})
+
+let downAt = null
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  if (e.button === 0) downAt = { x: e.clientX, y: e.clientY }
+})
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (e.button !== 0 || !downAt) return
+  const dragged = Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 6
+  downAt = null
+  if (dragged) return
+  if (!editMode) return
+  if (!armed) {
+    pointerNDC(e)
+    ray.setFromCamera(pointer, camera)
+    const hit = ray.intersectObjects(placed, true)[0]
+    if (hit) {
+      let g = hit.object
+      while (g.parent && !placed.includes(g)) g = g.parent
+      nest.remove(g)
+      placed.splice(placed.indexOf(g), 1)
+    }
+    return
+  }
+  const hit = surfaceHit(e)
+  if (!hit) return
+  const f = buildFlower()
+  placeTransform(hit, f)
+  nest.add(f)
+  placed.push(f)
+})
+
+const keys = {}
+addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT') return
+  keys[e.code] = true
+  if (e.key === 'Escape') {
+    if (armed) disarm()
+    else if (editMode) setEditMode(false)
+    else if (menuOpen) setMenu(false)
+  }
+})
+addEventListener('keyup', (e) => { keys[e.code] = false })
+crystalIcon.addEventListener('click', () => setMenu(true))
+document.getElementById('menuClose').addEventListener('click', () => setMenu(false))
+document.getElementById('menuDecorate').addEventListener('click', () => {
+  setMenu(false)
+  setEditMode(true)
+})
+document.getElementById('publicToggle').addEventListener('change', (e) => {
+  console.log('[nest] public:', e.target.checked)
+})
+flowerCard.addEventListener('click', () => { armed ? disarm() : arm() })
+
+// demos: ?placed pre-decorates, ?menu opens the nest menu
+const urlParams = new URLSearchParams(location.search)
+if (urlParams.has('placed')) {
+  const spots = [
+    [3.4, CUP_Y + 0.16, 2.2], [-2.8, CUP_Y + 0.16, 1.6], [0.8, CUP_Y + 0.16, -2.6],
+    [5.9, 2.6, 1.4], [-5.6, 2.2, -2.0],
+  ]
+  for (const [x, y, z] of spots) {
+    const f = buildFlower()
+    f.position.set(x, y, z)
+    f.rotation.y = rng() * Math.PI * 2
+    nest.add(f)
+    placed.push(f)
+  }
+}
+if (urlParams.has('menu')) setMenu(true)
+
+// ---------- player: the game bird's mechanics, transplanted ----------
+// flap driven by real movement effort, banking roll on turns, hover bob,
+// near-rigid smoothness — the same life BirdAvatar has in the maps
+let moveSmooth = 0
+let birdYaw = 0
+let birdRoll = 0
+let prevYaw = 0
+const prevBirdPos = bird.position.clone()
+
+function moveBird(delta, t) {
+  const fwd = (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) - (keys['KeyS'] || keys['ArrowDown'] ? 1 : 0)
+  const strafe = (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0) - (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0)
+  // Q/E rotate an armed prop instead of flying
+  if (armed) {
+    armedYaw += ((keys['KeyE'] ? 1 : 0) - (keys['KeyQ'] ? 1 : 0)) * delta * 2.2
+  }
+  let speedFrac = 0
+  if (fwd || strafe) {
+    const ox = camera.position.x - controls.target.x
+    const oz = camera.position.z - controls.target.z
+    const L = Math.hypot(ox, oz) || 1
+    const lx = -ox / L, lz = -oz / L
+    const rx = -lz, rz = lx
+    let dirX = lx * fwd + rx * strafe
+    let dirZ = lz * fwd + rz * strafe
+    const len = Math.hypot(dirX, dirZ) || 1
+    dirX /= len; dirZ /= len
+    const speed = 3
+    bird.position.x += dirX * speed * delta
+    bird.position.z += dirZ * speed * delta
+    const r = Math.hypot(bird.position.x, bird.position.z)
+    if (r > FLOOR_R) {
+      bird.position.x *= FLOOR_R / r
+      bird.position.z *= FLOOR_R / r
+    }
+    speedFrac = speed / 6
+    // face the way we're going, shortest-arc ease
+    const target = Math.atan2(-dirX, -dirZ)
+    let dy = target - birdYaw
+    while (dy > Math.PI) dy -= Math.PI * 2
+    while (dy < -Math.PI) dy += Math.PI * 2
+    birdYaw += dy * Math.min(1, delta * 8)
+  }
+  // banking roll from turn rate, like the maps
+  let yawVel = (birdYaw - prevYaw) / Math.max(delta, 1e-4)
+  if (Math.abs(yawVel) > Math.PI / delta) yawVel = 0
+  prevYaw = birdYaw
+  const rollTarget = THREE.MathUtils.clamp(yawVel * 0.28, -0.7, 0.7)
+  birdRoll += (rollTarget - birdRoll) * Math.min(1, delta * 6)
+  bird.rotation.set(0, birdYaw, birdRoll)
+  // wing flap: effort-based, same formula as BirdAvatar
+  moveSmooth += (Math.min(1, speedFrac * 2) - moveSmooth) * Math.min(1, delta * 8)
+  const flap = Math.sin(t * (7 + moveSmooth * 5)) * (0.1 + moveSmooth * 0.45) + Math.sin(t * 1.3) * 0.05
+  wingL.rotation.z = -flap
+  wingR.rotation.z = flap
+  // hover bob
+  bird.position.y = BIRD_Y + Math.sin(t * 2.1) * 0.03
+}
+
+// ---------- frame loop ----------
+const gem = crystal.getObjectByName('gem')
+const core = crystal.getObjectByName('core')
+const glow = crystal.getObjectByName('glow')
+const clock = new THREE.Clock()
+renderer.setAnimationLoop(() => {
+  const delta = Math.min(clock.getDelta(), 0.05)
+  const s = clock.elapsedTime
+  moveBird(delta, s)
+  // camera follows the bird, keeping your orbit offset
+  const moveDelta = bird.position.clone().sub(prevBirdPos)
+  if (moveDelta.lengthSq() > 0) {
+    camera.position.add(moveDelta)
+    controls.target.add(moveDelta)
+    prevBirdPos.copy(bird.position)
+  }
+  // the twig icon appears only when your bird stands by the crystal
+  const near = bird.position.distanceTo(CRYSTAL_POS) < 1.2
+  crystalIcon.classList.toggle('show', near)
+  if (!near && menuOpen) setMenu(false)
+  // amber heartbeat
+  gem.material.emissiveIntensity = 0.6 + Math.sin(s * 1.6) * 0.22
+  glow.material.opacity = 0.5 + Math.sin(s * 1.6) * 0.18
+  core.rotation.y = s * 0.4
+  gem.rotation.y = s * 0.15
+  controls.update()
+  renderer.render(scene, camera)
+})
+
+// verification hook
+window.__snap = () => {
+  controls.update()
+  renderer.render(scene, camera)
+  const src = renderer.domElement
+  const w = 900, h = Math.round(src.height / src.width * 900)
+  const c = document.createElement('canvas')
+  c.width = w; c.height = h
+  const ctx = c.getContext('2d')
+  ctx.fillStyle = '#0d1530'
+  ctx.fillRect(0, 0, w, h)
+  ctx.drawImage(src, 0, 0, w, h)
+  return c.toDataURL('image/jpeg', 0.85)
+}
+</script>
+<script>
+  setTimeout(() => {
+    if (!document.querySelector('#view canvas')) document.getElementById('err').style.display = 'grid'
+  }, 4000)
+</script>
+</body>
+</html>

@@ -73,7 +73,7 @@ function allowIdForIp(ip: string, id: string, maxIds: number): boolean {
 
 // ---- core presence logic (shared by the tRPC router and the GET routes) --
 
-export type HeartbeatInput = { id: string; x: number; y: number; z: number; yaw: number; map: string; sitting?: boolean };
+export type HeartbeatInput = { id: string; x: number; y: number; z: number; yaw: number; map: string; sitting?: boolean; nestPublic?: boolean };
 
 export async function heartbeatCore(input: HeartbeatInput, ip: string) {
   if (!allow(`hb:${ip}:${input.id}`, 5, 2000)) return { ok: false as const };
@@ -81,6 +81,7 @@ export async function heartbeatCore(input: HeartbeatInput, ip: string) {
 
   const now = Date.now();
   lastSeen.set(input.id, now); // handholding: freshness source for auto-release
+  if (input.nestPublic !== undefined) nestPublic.set(input.id, input.nestPublic);
 
   if (useMemory) {
     const prev = memRows.get(input.id);
@@ -212,6 +213,9 @@ type FriendState = {
   leadEvents: Map<string, { with: string; role: 'leader' | 'led' }[]>;
   // player id -> last heartbeat time — stale partners auto-release the hold
   lastSeen: Map<string, number>;
+  // player id -> is their home nest open to friends right now (session-level,
+  // like friendships: the door state dies with the server process)
+  nestPublic: Map<string, boolean>;
 };
 const friendState: FriendState = ((globalThis as { __wheatfieldFriends?: FriendState })
   .__wheatfieldFriends ??= {
@@ -222,13 +226,15 @@ const friendState: FriendState = ((globalThis as { __wheatfieldFriends?: FriendS
   leads: new Map(),
   leadEvents: new Map(),
   lastSeen: new Map(),
+  nestPublic: new Map(),
 });
 // older global objects (pre-lead reloads) may miss the new maps — backfill
 friendState.pendingLeads ??= new Map();
 friendState.leads ??= new Map();
 friendState.leadEvents ??= new Map();
 friendState.lastSeen ??= new Map();
-const { pendingReqs, friendships, acceptedEvents, pendingLeads, leads, leadEvents, lastSeen } = friendState;
+friendState.nestPublic ??= new Map();
+const { pendingReqs, friendships, acceptedEvents, pendingLeads, leads, leadEvents, lastSeen, nestPublic } = friendState;
 const FRIEND_REQ_TTL_MS = 60000;
 
 const NAME_ADJ = ["Amber", "Golden", "Quiet", "Swift", "Little", "Wandering", "Misty", "Crimson"];
@@ -335,6 +341,7 @@ export async function friendPollCore(id: string, ip: string) {
     name: friendships.get(id)!.get(fid)!.name,
     online: now - (lastSeen.get(fid) ?? 0) < STALE_MS,
     map: friendMaps.get(fid) ?? null,
+    nestPublic: nestPublic.get(fid) ?? false, // is their home nest open for a visit
   }));
   const incomingLead = (pendingLeads.get(id) ?? []).map((r) => ({ from: r.from, at: r.at }));
   const leadAccepted = leadEvents.get(id) ?? [];
@@ -482,20 +489,26 @@ export async function warpLeadCore(input: { id: string; to: string }, ip: string
   return { ok: true as const };
 }
 
-// players only share a painting with players inside the same painting
+// players only share a painting with players inside the same painting.
+// The home nest is private space: you only ever see friends there (they can
+// only fly in while your door is set public — the join gate lives in the
+// friends list), never strangers passing through the same sky.
 export async function listCore(id: string, map: string) {
   const now = Date.now();
+  const visible = (row: { id: string; map: string }) =>
+    row.map === map && (map !== "nest" || areFriends(row.id, id));
 
   if (useMemory) {
     memCleanup(now);
     return [...memRows.values()].filter(
-      (r) => r.updatedAt > now - STALE_MS && r.id !== id && r.map === map
+      (r) => r.updatedAt > now - STALE_MS && r.id !== id && visible(r)
     );
   }
 
   const db = getDb();
-  return db
+  const rows = await db
     .select()
     .from(presence)
     .where(and(gt(presence.updatedAt, now - STALE_MS), ne(presence.id, id), eq(presence.map, map)));
+  return map === "nest" ? rows.filter((r) => areFriends(r.id, id)) : rows;
 }

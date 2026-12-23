@@ -165,7 +165,7 @@ class AudioEngine {
 
     this.buildWind()
     this.buildMusic()
-    this.stormMusic = new RecordedMusic(this.ctx, this.mixer.input('music'), '/sounds/crowfield/rainward.m4a?v=2')
+    this.stormMusic = new RecordedMusic(this.ctx, this.mixer.input('music'), '/sounds/crowfield/rainward.m4a?v=3')
     this.applyMusicMode() // honor the map that was set before the ctx existed
     void this.loadAmbience()
   }

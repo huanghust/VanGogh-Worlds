@@ -98,39 +98,49 @@ export function FriendsPage({
             {t('friendsEmpty')}
           </p>
         )}
-        {[...online, ...offline].map((f) => (
-          <div
-            key={f.id}
-            onClick={f.online && f.map && onJoin ? () => onJoin(f) : undefined}
-            role={f.online && f.map && onJoin ? 'button' : undefined}
-            title={f.online && f.map ? t('friendJoinHint') : undefined}
-            className={`mb-2 flex w-full items-center gap-4 rounded-2xl border px-5 py-3.5 transition-all ${
-              f.online
-                ? 'border-[#f5e6bd]/35 bg-[#f5e6bd]/5 text-[#f5e6bd] hover:border-[#f5e6bd]/70 hover:bg-[#f5e6bd]/15' +
-                  (f.map && onJoin ? ' cursor-pointer' : '')
-                : 'border-[#f5e6bd]/10 text-[#e8d9ae]/45'
-            }`}
-            style={f.online ? undefined : { filter: 'grayscale(0.7)' }}
-          >
-            <span
-              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border ${
-                f.online ? 'border-[#f5e6bd]/45 bg-[#f5e6bd]/10' : 'border-[#f5e6bd]/15'
+        {[...online, ...offline].map((f) => {
+          // a friend's nest only opens its door while they set it public —
+          // otherwise the visit button stays shut (their home, their rules)
+          const joinable = !!(f.online && f.map && onJoin && (f.map !== 'nest' || f.nestPublic))
+          return (
+            <div
+              key={f.id}
+              onClick={joinable ? () => onJoin(f) : undefined}
+              role={joinable ? 'button' : undefined}
+              title={joinable ? t('friendJoinHint') : undefined}
+              className={`mb-2 flex w-full items-center gap-4 rounded-2xl border px-5 py-3.5 transition-all ${
+                f.online
+                  ? 'border-[#f5e6bd]/35 bg-[#f5e6bd]/5 text-[#f5e6bd] hover:border-[#f5e6bd]/70 hover:bg-[#f5e6bd]/15' +
+                    (joinable ? ' cursor-pointer' : '')
+                  : 'border-[#f5e6bd]/10 text-[#e8d9ae]/45'
               }`}
+              style={f.online ? undefined : { filter: 'grayscale(0.7)' }}
             >
-              <Bird size={22} strokeWidth={1.6} />
-            </span>
-            <span className="flex-1 truncate font-serif tracking-wider">{f.name}</span>
-            <span className="flex items-center gap-1.5 text-xs tracking-widest">
               <span
-                className={`inline-block h-1.5 w-1.5 rounded-full ${
-                  f.online ? 'bg-emerald-300 shadow-[0_0_6px_rgba(110,231,183,0.9)]' : 'bg-[#e8d9ae]/30'
+                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border ${
+                  f.online ? 'border-[#f5e6bd]/45 bg-[#f5e6bd]/10' : 'border-[#f5e6bd]/15'
                 }`}
-              />
-              {f.online ? t('friendOnline') : t('friendOffline')}
-            </span>
-            {f.online && f.map && onJoin && <span className="text-[#f5e6bd]/60">→</span>}
-          </div>
-        ))}
+              >
+                <Bird size={22} strokeWidth={1.6} />
+              </span>
+              <span className="flex-1 truncate font-serif tracking-wider">{f.name}</span>
+              {f.online && f.map === 'nest' && (
+                <span className="text-sm" title={t('friendNestHint')} aria-label={t('friendNestHint')}>
+                  🪹
+                </span>
+              )}
+              <span className="flex items-center gap-1.5 text-xs tracking-widest">
+                <span
+                  className={`inline-block h-1.5 w-1.5 rounded-full ${
+                    f.online ? 'bg-emerald-300 shadow-[0_0_6px_rgba(110,231,183,0.9)]' : 'bg-[#e8d9ae]/30'
+                  }`}
+                />
+                {f.online ? t('friendOnline') : t('friendOffline')}
+              </span>
+              {joinable && <span className="text-[#f5e6bd]/60">→</span>}
+            </div>
+          )
+        })}
       </div>
     </div>
   )

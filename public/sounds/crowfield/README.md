@@ -5,6 +5,9 @@ An original, 92.75-second arrangement in D minor at 64 BPM (revised September
 bass pulse and flowing eighth-note arpeggios. A contrasting middle section adds
 upper piano answers before a varied return and a gentle final cadence. The
 24-bar score has phrase dynamics and a short natural breath at the loop point.
+Bowed notes ring past their written length with a slow legato release, so the
+cello line overlaps gently instead of stopping at each note boundary. The piano
+sits at a lifted accompaniment level beneath the cello lead.
 The audio is rendered from real instrument recordings, not oscillators or
 synthetic instrument presets. Small tuning corrections preserve each recording's
 attack, bow texture, overtones and decay. No bowed fragment is stretched into a

@@ -47,6 +47,7 @@ const VORTICES: Record<MapId, Vortex[]> = {
     { u: 0.7, v: 0.13, s: -2.6 },
     { u: 0.14, v: 0.34, s: 1.8 },
   ],
+  nest: [{ u: SUN.u, v: SUN.v, s: 3.6 }],
 }
 
 // vertical color ramps (zenith → horizon), day palette per painting
@@ -69,12 +70,17 @@ const RAMPS: Record<MapId, [number, string][]> = {
     [0.75, '#3d5478'],
     [1.0, '#6b7f9e'],
   ],
+  nest: [
+    [0.0, '#07237e'],
+    [1.0, '#314e9d'],
+  ],
 }
 
 const ACCENTS: Record<MapId, string[]> = {
   wheatfield: ['#eef4f8', '#7fb2e0', '#c8e0f0', '#4a7cc0'],
   auvers: ['#8a9cc8', '#7ab0a0', '#f8f2e0', '#b8c8e0'],
   crowfield: ['#0d1733', '#56688e', '#b8c0c8', '#1a2a52'],
+  nest: ['#07237e', '#314e9d'],
 }
 
 function rampAt(ramp: [number, string][], t: number, out: [number, number, number]) {

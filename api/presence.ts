@@ -21,7 +21,7 @@ import {
 
 const idSchema = z.string().regex(/^[a-zA-Z0-9_-]{8,64}$/);
 const coord = z.number().finite().min(-200).max(200);
-const mapSchema = z.enum(["wheatfield", "auvers", "crowfield"]);
+const mapSchema = z.enum(["nest", "wheatfield", "auvers", "crowfield"]);
 
 const heartbeatInput = z.object({
   id: idSchema,
@@ -31,6 +31,7 @@ const heartbeatInput = z.object({
   yaw: z.number().finite().min(-100).max(100),
   map: mapSchema,
   sitting: z.boolean().optional(), // perched on a fence post / shrub
+  nestPublic: z.boolean().optional(), // home-nest door: open to friends or closed
 });
 
 export const presenceRouter = createRouter({

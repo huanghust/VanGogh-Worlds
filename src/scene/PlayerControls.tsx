@@ -5,7 +5,8 @@ import { groundHeight } from './terrain'
 import type { MapId } from './maps'
 import type { HeldDirection } from '../controls/heldDirection'
 
-const BOUND = 66.5 // stay inside the fence ring
+const BOUNDS: Record<string, number> = { wheatfield: 66.5, auvers: 66.5, crowfield: 66.5, nest: 13 }
+// stay inside the fence ring — or near the nest, it's a home not a realm
 export const MIN_H = 1.4
 export const MAX_H = 9
 export const DEFAULT_H = 2.8
@@ -76,7 +77,12 @@ export function PlayerControls({
 
   useEffect(() => {
     camera.rotation.order = 'YXZ'
-    camera.position.set(0, DEFAULT_H, 10)
+    // nest: spawn on the straw floor, facing the crystal
+    if (map === 'nest') {
+      camera.position.set(0, DEFAULT_H + 1.15, 5)
+    } else {
+      camera.position.set(0, DEFAULT_H, 10)
+    }
     heightRef.current = DEFAULT_H
     yaw.current = 0
     pitch.current = 0
@@ -87,7 +93,7 @@ export function PlayerControls({
       if (!Number.isNaN(x + y + z)) camera.position.set(x, y, z)
       if (!Number.isNaN(yw)) yaw.current = yw
     }
-  }, [camera, heightRef])
+  }, [camera, heightRef, map])
 
   // "join a friend" teleport: back to the spawn point, facing the field
   useEffect(() => {
@@ -385,11 +391,12 @@ export function PlayerControls({
     camera.position.addScaledVector(dir, fwd * speed * delta)
     camera.position.addScaledVector(side, strafe * speed * delta)
 
-    // hard barrier: stay inside the fence ring
+    // hard barrier: stay inside the fence ring (near the nest on the nest map)
+    const bound = BOUNDS[map] ?? 66.5
     const r = Math.hypot(camera.position.x, camera.position.z)
-    if (r > BOUND) {
-      camera.position.x *= BOUND / r
-      camera.position.z *= BOUND / r
+    if (r > bound) {
+      camera.position.x *= bound / r
+      camera.position.z *= bound / r
     }
 
     // head bob while moving
